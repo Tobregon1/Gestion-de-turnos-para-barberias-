@@ -34,9 +34,9 @@ export const clientSchema = z.object({
 });
 
 export const appointmentSchema = z.object({
-  clientId: z.string().min(1, "Seleccioná un cliente"),
-  barberId: z.string().min(1, "Seleccioná un barbero"),
-  serviceId: z.string().min(1, "Seleccioná un servicio"),
+  clientId: z.string().uuid("Seleccioná un cliente"),
+  barberId: z.string().uuid("Seleccioná un barbero"),
+  serviceId: z.string().uuid("Seleccioná un servicio"),
   appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, "Hora inválida"),
   priceArs: z.coerce.number().min(0),

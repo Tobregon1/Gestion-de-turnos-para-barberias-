@@ -22,33 +22,45 @@ src/
 │   ├── caja/page.tsx
 │   └── api/
 │       ├── health/route.ts
-│       └── appointments/route.ts
+│       ├── bootstrap/route.ts
+│       ├── barbers/route.ts
+│       ├── services/route.ts
+│       ├── clients/route.ts
+│       ├── appointments/route.ts
+│       ├── appointments/[id]/route.ts
+│       └── cash-movements/route.ts
 ├── components/
 │   ├── Sidebar.tsx
+│   ├── StoreHydrator.tsx
 │   └── RevenueChart.tsx
 ├── db/
 │   ├── index.ts
 │   └── schema.ts
 ├── lib/
+│   ├── serializers.ts
 │   ├── validations.ts
 │   └── utils.ts
 └── store/
     └── useBarberStore.ts
+supabase/
+└── schema.sql
+scripts/
+└── seed.mjs
 ```
 
 ## Cómo arrancar en Antigravity
-1. Descomprimí el ZIP y abrí la carpeta `barberia-pro-system` en Antigravity.
-2. Instalá dependencias:
+1. Instalá dependencias:
    ```bash
    npm install
    ```
-3. Corré en desarrollo (funciona al instante con `LocalStorage` sin configurar nada):
+2. Corré en desarrollo (funciona al instante con `LocalStorage` si no hay `DATABASE_URL`):
    ```bash
    npm run dev
    ```
-4. Cuando quieras conectar **Supabase / PostgreSQL**:
-   - Copiá `.env.local.example` a `.env.local` y pegá tu `DATABASE_URL`.
-   - Empujá el esquema a PostgreSQL con Drizzle:
+3. Para conectar **Supabase / PostgreSQL**:
+   - Copiá `.env.local.example` a `.env.local` y pegá tu `DATABASE_URL` (desde Supabase Dashboard → **Connect → Session pooler** o **Transaction pooler**), `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+   - Aplicá el esquema, índices, RLS y datos iniciales en Supabase:
      ```bash
-     npm run db:push
+     npm run db:seed
      ```
+     (O alternativamente `npm run db:push` para sincronizar con Drizzle Kit).

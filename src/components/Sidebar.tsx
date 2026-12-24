@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import { useBarberStore } from "@/store/useBarberStore";
 
 const navItems = [
   { href: "/", label: "Panel", icon: LayoutDashboard },
@@ -26,6 +27,9 @@ const navItems = [
 export default function Sidebar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const storageMode = useBarberStore((state) => state.storageMode);
+  const isLoading = useBarberStore((state) => state.isLoading);
+  const syncError = useBarberStore((state) => state.syncError);
 
   return (
     <>
@@ -84,8 +88,30 @@ export default function Sidebar() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-espresso text-xs text-stone-500">
-          Next.js 15 • Drizzle • LocalStorage
+        <div className="p-4 border-t border-espresso text-xs text-stone-400 space-y-1">
+          <div className="flex items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                syncError
+                  ? "bg-red-400"
+                  : storageMode === "postgres"
+                    ? "bg-emerald-400"
+                    : isLoading
+                      ? "bg-brass animate-pulse"
+                      : "bg-stone-500"
+              }`}
+            />
+            <span className="truncate">
+              {syncError
+                ? "Error de conexión DB"
+                : isLoading
+                  ? "Conectando..."
+                  : storageMode === "postgres"
+                    ? "Supabase (PostgreSQL)"
+                    : "Modo LocalStorage"}
+            </span>
+          </div>
+          <p className="text-[11px] text-stone-500">Next.js 15 • Drizzle ORM</p>
         </div>
       </aside>
     </>

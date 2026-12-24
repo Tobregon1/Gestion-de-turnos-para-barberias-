@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Playfair_Display, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "sonner";
 import Sidebar from "@/components/Sidebar";
+import StoreHydrator from "@/components/StoreHydrator";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -29,6 +30,7 @@ export default function RootLayout({
   return (
     <html lang="es" className={`${playfair.variable} ${jakarta.variable}`}>
       <body className="antialiased">
+        <StoreHydrator />
         <div className="min-h-screen flex flex-col md:flex-row bg-obsidian text-sand">
           <Sidebar />
           <main className="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto">

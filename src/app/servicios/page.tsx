@@ -12,15 +12,22 @@ export default function ServiciosPage() {
   const [name, setName] = useState("");
   const [priceArs, setPriceArs] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("30");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = serviceSchema.safeParse({ name, priceArs, durationMinutes });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Datos inválidos");
       return;
     }
-    addService(parsed.data);
+    setIsSubmitting(true);
+    const result = await addService(parsed.data);
+    setIsSubmitting(false);
+    if (!result.ok) {
+      toast.error(result.error ?? "No se pudo guardar el servicio");
+      return;
+    }
     setName("");
     setPriceArs("");
     toast.success("Servicio agregado");
@@ -56,9 +63,10 @@ export default function ServiciosPage() {
         />
         <button
           type="submit"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brass hover:bg-brass-light text-obsidian font-semibold text-sm py-2"
+          disabled={isSubmitting}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brass hover:bg-brass-light disabled:opacity-60 text-obsidian font-semibold text-sm py-2"
         >
-          <Scissors className="w-4 h-4" /> Agregar
+          <Scissors className="w-4 h-4" /> {isSubmitting ? "Guardando..." : "Agregar"}
         </button>
       </form>
 

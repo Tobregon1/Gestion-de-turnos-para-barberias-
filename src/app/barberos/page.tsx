@@ -11,15 +11,22 @@ export default function BarberosPage() {
   const [name, setName] = useState("");
   const [specialty, setSpecialty] = useState("Corte y Barba");
   const [commissionPct, setCommissionPct] = useState("50");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = barberSchema.safeParse({ name, specialty, commissionPct });
     if (!parsed.success) {
       toast.error(parsed.error.issues[0]?.message ?? "Datos inválidos");
       return;
     }
-    addBarber(parsed.data);
+    setIsSubmitting(true);
+    const result = await addBarber(parsed.data);
+    setIsSubmitting(false);
+    if (!result.ok) {
+      toast.error(result.error ?? "No se pudo guardar el barbero");
+      return;
+    }
     setName("");
     toast.success("Barbero agregado");
   };
@@ -53,9 +60,10 @@ export default function BarberosPage() {
         />
         <button
           type="submit"
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brass hover:bg-brass-light text-obsidian font-semibold text-sm py-2"
+          disabled={isSubmitting}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brass hover:bg-brass-light disabled:opacity-60 text-obsidian font-semibold text-sm py-2"
         >
-          <UserCheck className="w-4 h-4" /> Agregar
+          <UserCheck className="w-4 h-4" /> {isSubmitting ? "Guardando..." : "Agregar"}
         </button>
       </form>
 

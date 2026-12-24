@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_URL?.trim();
 
 export const isDatabaseConfigured = Boolean(connectionString);
 
@@ -10,13 +10,19 @@ const globalForDb = globalThis as unknown as {
   pool: Pool | undefined;
 };
 
-const pool = connectionString
+const isLocalhost =
+  Boolean(connectionString) &&
+  (connectionString!.includes("localhost") ||
+    connectionString!.includes("127.0.0.1"));
+
+export const pool = connectionString
   ? (globalForDb.pool ??
       new Pool({
         connectionString,
-        ssl: connectionString.includes("localhost")
-          ? false
-          : { rejectUnauthorized: false },
+        max: process.env.NODE_ENV === "production" ? 5 : 10,
+        idleTimeoutMillis: 20_000,
+        connectionTimeoutMillis: 10_000,
+        ssl: isLocalhost ? false : { rejectUnauthorized: false },
       }))
   : null;
 

@@ -1,20 +1,34 @@
 import { NextResponse } from "next/server";
+import { asc } from "drizzle-orm";
 import { db, isDatabaseConfigured } from "@/db";
 import { appointments } from "@/db/schema";
 import { appointmentSchema } from "@/lib/validations";
-import { desc } from "drizzle-orm";
+import { serializeAppointment } from "@/lib/serializers";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   if (!isDatabaseConfigured || !db) {
     return NextResponse.json({ mode: "localstorage", data: [] });
   }
 
-  const rows = await db
-    .select()
-    .from(appointments)
-    .orderBy(desc(appointments.createdAt));
+  try {
+    const rows = await db
+      .select()
+      .from(appointments)
+      .orderBy(asc(appointments.appointmentDate), asc(appointments.startTime));
 
-  return NextResponse.json({ mode: "postgres", data: rows });
+    return NextResponse.json({
+      mode: "postgres",
+      data: rows.map(serializeAppointment),
+    });
+  } catch (error) {
+    console.error("GET /api/appointments error:", error);
+    return NextResponse.json(
+      { error: "Error al consultar turnos" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(req: Request) {
@@ -50,7 +64,10 @@ export async function POST(req: Request) {
       })
       .returning();
 
-    return NextResponse.json({ mode: "postgres", data: created }, { status: 201 });
+    return NextResponse.json(
+      { mode: "postgres", data: serializeAppointment(created) },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("POST /api/appointments error:", error);
     return NextResponse.json(
