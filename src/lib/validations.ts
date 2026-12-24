@@ -193,11 +193,47 @@ export const commissionPayoutSchema = z.object({
   periodLabel: z.string().trim().min(2).max(120),
 });
 
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, "El usuario debe tener al menos 3 caracteres")
+  .max(32, "El usuario puede tener hasta 32 caracteres")
+  .regex(
+    /^[a-z0-9._-]+$/,
+    "Solo letras minúsculas, números, puntos, guiones y guión bajo (sin espacios)"
+  );
+
+export const passwordSchema = z
+  .string()
+  .min(4, "La contraseña debe tener al menos 4 caracteres")
+  .max(100, "Contraseña demasiado larga");
+
+export const loginCredentialsSchema = z.object({
+  username: usernameSchema,
+  password: z.string().min(1, "Ingresá tu contraseña"),
+});
+
+export const setupAdminSchema = z.object({
+  fullName: z.string().trim().min(2, "Ingresá tu nombre completo").max(120),
+  username: usernameSchema,
+  password: passwordSchema,
+});
+
+export const createStaffSchema = z.object({
+  username: usernameSchema,
+  password: passwordSchema,
+  fullName: z.string().trim().min(2, "Ingresá el nombre").max(120),
+  role: staffRoleEnum.default("barber"),
+  barberId: z.string().uuid().nullable().optional(),
+});
+
 export const staffPatchSchema = z.object({
   role: staffRoleEnum.optional(),
   barberId: z.string().uuid().nullable().optional(),
   active: z.boolean().optional(),
   fullName: z.string().trim().min(2).max(120).optional(),
+  password: passwordSchema.optional(),
 });
 
 export type BarberInput = z.infer<typeof barberSchema>;

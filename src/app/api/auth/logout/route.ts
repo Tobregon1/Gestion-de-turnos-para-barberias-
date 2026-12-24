@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
-import { createClient, isSupabaseAuthConfigured } from "@/lib/supabase/server";
+import { isHttpsRequest, SESSION_COOKIE_NAME } from "@/lib/session";
 
-export async function POST() {
-  if (isSupabaseAuthConfigured()) {
-    const supabase = await createClient();
-    await supabase.auth.signOut();
-  }
-  return NextResponse.json({ ok: true });
+export async function POST(req: Request) {
+  const response = NextResponse.json({ ok: true });
+  response.cookies.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttpsRequest(req),
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
 }

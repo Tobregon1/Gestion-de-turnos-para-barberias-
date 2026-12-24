@@ -4,32 +4,26 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Eye,
+  EyeOff,
   Loader2,
-  Lock,
   LogIn,
   Scissors,
   ShieldCheck,
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
-import { createClient, isSupabaseAuthConfigured } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "setup">("login");
   const [needsInitialSetup, setNeedsInitialSetup] = useState(false);
   const [loadingStatus, setLoadingStatus] = useState(true);
-  const [unauthorizedEmail, setUnauthorizedEmail] = useState<string | null>(
-    null
-  );
 
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [confirmationMessage, setConfirmationMessage] = useState<string | null>(
-    null
-  );
 
   useEffect(() => {
     let active = true;
@@ -39,26 +33,14 @@ export default function LoginPage() {
         const json = await res.json();
         if (!active) return;
 
-        if (!json.authConfigured) {
+        if (!json.authEnabled || (json.authenticated && json.staff)) {
           router.replace("/");
           return;
         }
 
-        if (json.authenticated && json.staff) {
-          router.replace("/");
-          return;
-        }
-
-        if (json.authenticated && !json.staff) {
-          setUnauthorizedEmail(json.email ?? "tu cuenta");
-        }
-
-        if (json.needsInitialSetup) {
-          setNeedsInitialSetup(true);
-          setMode("setup");
-        }
+        setNeedsInitialSetup(Boolean(json.needsInitialSetup));
       } catch {
-        // Ignorar fallo inicial y mostrar login
+        // Mostrar formulario de ingreso por defecto
       } finally {
         if (active) setLoadingStatus(false);
       }
@@ -69,102 +51,45 @@ export default function LoginPage() {
     };
   }, [router]);
 
-  const handleSignOutUnauthorized = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    setUnauthorizedEmail(null);
-    toast.info("Sesión cerrada");
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSupabaseAuthConfigured()) {
-      router.replace("/");
-      return;
-    }
-
     setSubmitting(true);
-    setConfirmationMessage(null);
 
     try {
-      const supabase = createClient();
+      const endpoint = needsInitialSetup
+        ? "/api/auth/setup"
+        : "/api/auth/login";
+      const payload = needsInitialSetup
+        ? { fullName, username, password }
+        : { username, password };
 
-      if (mode === "setup") {
-        if (fullName.trim().length < 2) {
-          toast.error("Ingresá tu nombre completo");
-          setSubmitting(false);
-          return;
-        }
-        if (password.length < 6) {
-          toast.error("La contraseña debe tener al menos 6 caracteres");
-          setSubmitting(false);
-          return;
-        }
-
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
-          password,
-          options: {
-            data: { full_name: fullName.trim() },
-          },
-        });
-
-        if (error) {
-          toast.error(error.message);
-          return;
-        }
-
-        if (data.session) {
-          // Verificar que el servidor asigne el rol de admin inicial
-          const statusRes = await fetch("/api/auth/status", {
-            cache: "no-store",
-          });
-          const statusJson = await statusRes.json();
-          if (statusJson.staff) {
-            toast.success("Cuenta de administrador creada correctamente");
-            router.replace("/");
-            router.refresh();
-            return;
-          }
-        }
-
-        setConfirmationMessage(
-          "Te enviamos un correo de confirmación de Supabase. Confirmá tu email y luego iniciá sesión acá: al entrar por primera vez quedarás registrado como Dueño (Admin)."
-        );
-        setMode("login");
-        toast.success("Cuenta creada. Revisá tu email para confirmar.");
-        return;
-      }
-
-      const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       });
 
-      if (error) {
-        toast.error(
-          error.message.includes("Invalid login credentials")
-            ? "Email o contraseña incorrectos"
-            : error.message
-        );
+      const json = await res.json();
+
+      if (!res.ok) {
+        toast.error(json.error ?? "No se pudo iniciar sesión");
         return;
       }
 
-      const statusRes = await fetch("/api/auth/status", { cache: "no-store" });
-      const statusJson = await statusRes.json();
+      toast.success(
+        needsInitialSetup
+          ? `¡Cuenta creada! Bienvenido, ${json.staff?.fullName ?? username}`
+          : `Bienvenido, ${json.staff?.fullName ?? username}`
+      );
 
-      if (!statusJson.staff) {
-        setUnauthorizedEmail(statusJson.email ?? email);
-        toast.error("Tu usuario no está autorizado en esta barbería");
-        return;
-      }
-
-      toast.success(`Bienvenido, ${statusJson.staff.fullName}`);
       const params = new URLSearchParams(window.location.search);
       const next = params.get("next");
-      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+      router.replace(
+        next && next.startsWith("/") && !next.startsWith("//") ? next : "/"
+      );
       router.refresh();
     } catch {
-      toast.error("No pudimos conectar con Supabase Auth");
+      toast.error("Error de conexión con el servidor");
     } finally {
       setSubmitting(false);
     }
@@ -183,89 +108,41 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="bg-charcoal border border-espresso rounded-2xl p-6 sm:p-7 space-y-5">
+        <div className="booking-panel-enter bg-charcoal border border-espresso rounded-2xl p-6 sm:p-7 space-y-5">
           {loadingStatus ? (
             <div className="py-10 flex flex-col items-center gap-3 text-stone-400">
               <Loader2 className="w-6 h-6 animate-spin text-brass" />
-              <p className="text-sm">Verificando sesión...</p>
-            </div>
-          ) : unauthorizedEmail ? (
-            <div className="space-y-4 text-center py-2">
-              <div className="w-12 h-12 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <h2 className="text-lg font-semibold text-sand">
-                  Cuenta sin acceso habilitado
-                </h2>
-                <p className="text-sm text-stone-400">
-                  Iniciaste sesión como{" "}
-                  <span className="text-sand font-medium">
-                    {unauthorizedEmail}
-                  </span>
-                  , pero aún no figurás en el equipo autorizado. Pedile al dueño
-                  que habilite tu correo desde{" "}
-                  <span className="text-brass-light">Configuración → Equipo</span>.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleSignOutUnauthorized()}
-                className="w-full py-2.5 rounded-xl bg-espresso hover:bg-stone-800 text-sand text-sm font-medium transition-colors"
-              >
-                Cerrar sesión y probar otra cuenta
-              </button>
+              <p className="text-sm">Verificando acceso...</p>
             </div>
           ) : (
             <>
-              {needsInitialSetup && (
+              {needsInitialSetup ? (
                 <div className="rounded-xl bg-brass/10 border border-brass/30 p-3.5 flex items-start gap-3">
                   <ShieldCheck className="w-5 h-5 text-brass-light shrink-0 mt-0.5" />
                   <div className="text-xs text-stone-300 space-y-0.5">
                     <p className="font-semibold text-brass-light">
-                      Primera configuración del sistema
+                      Primera configuración — Creá tu cuenta de Dueño
                     </p>
                     <p>
-                      Creá la cuenta del dueño para proteger el panel
-                      administrativo y gestionar barberos.
+                      Elegí un nombre de usuario y contraseña para proteger el
+                      panel. Después podrás crear usuarios para tus barberos
+                      desde Configuración.
                     </p>
                   </div>
                 </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-1.5 bg-obsidian p-1 rounded-xl border border-espresso">
-                <button
-                  type="button"
-                  onClick={() => setMode("login")}
-                  className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    mode === "login"
-                      ? "bg-brass text-obsidian"
-                      : "text-stone-400 hover:text-sand"
-                  }`}
-                >
-                  Iniciar sesión
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode("setup")}
-                  className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                    mode === "setup"
-                      ? "bg-brass text-obsidian"
-                      : "text-stone-400 hover:text-sand"
-                  }`}
-                >
-                  {needsInitialSetup ? "Crear Admin" : "Registrar barbero"}
-                </button>
-              </div>
-
-              {confirmationMessage && (
-                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-xs text-emerald-300 leading-relaxed">
-                  {confirmationMessage}
+              ) : (
+                <div>
+                  <h2 className="text-lg font-semibold text-sand">
+                    Iniciar sesión
+                  </h2>
+                  <p className="text-xs text-stone-400 mt-0.5">
+                    Ingresá con tu nombre de usuario y contraseña.
+                  </p>
                 </div>
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {mode === "setup" && (
+                {needsInitialSetup && (
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-stone-300">
                       Nombre completo
@@ -284,15 +161,18 @@ export default function LoginPage() {
 
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-stone-300">
-                    Correo electrónico
+                    Nombre de usuario
                   </span>
                   <input
-                    type="email"
+                    type="text"
                     required
-                    autoComplete="email"
-                    placeholder="dueño@barberclub.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    autoComplete="username"
+                    placeholder="Ej: tobias"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
                     className="w-full bg-obsidian border border-espresso focus:border-brass focus:outline-none rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-sand"
                   />
                 </label>
@@ -301,18 +181,38 @@ export default function LoginPage() {
                   <span className="text-xs font-medium text-stone-300">
                     Contraseña
                   </span>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    autoComplete={
-                      mode === "login" ? "current-password" : "new-password"
-                    }
-                    placeholder="Mínimo 6 caracteres"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-obsidian border border-espresso focus:border-brass focus:outline-none rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-sand"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={needsInitialSetup ? 4 : 1}
+                      autoComplete={
+                        needsInitialSetup ? "new-password" : "current-password"
+                      }
+                      placeholder={
+                        needsInitialSetup
+                          ? "Mínimo 4 caracteres"
+                          : "Tu contraseña"
+                      }
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full bg-obsidian border border-espresso focus:border-brass focus:outline-none rounded-xl pl-3.5 pr-11 py-2.5 text-base sm:text-sm text-sand"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-stone-400 hover:text-sand"
+                      aria-label={
+                        showPassword ? "Ocultar contraseña" : "Ver contraseña"
+                      }
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                 </label>
 
                 <button
@@ -322,27 +222,18 @@ export default function LoginPage() {
                 >
                   {submitting ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : mode === "setup" ? (
+                  ) : needsInitialSetup ? (
                     <UserPlus className="w-4 h-4" />
                   ) : (
                     <LogIn className="w-4 h-4" />
                   )}
                   {submitting
-                    ? "Procesando..."
-                    : mode === "setup"
-                      ? needsInitialSetup
-                        ? "Crear cuenta de Dueño"
-                        : "Registrarme con email habilitado"
+                    ? "Ingresando..."
+                    : needsInitialSetup
+                      ? "Crear usuario y entrar"
                       : "Ingresar al Panel"}
                 </button>
               </form>
-
-              {mode === "setup" && !needsInitialSetup && (
-                <p className="text-[11px] text-stone-400 text-center">
-                  Para barberos: el dueño primero debe agregar tu email en{" "}
-                  <span className="text-sand">Configuración → Equipo</span>.
-                </p>
-              )}
             </>
           )}
         </div>

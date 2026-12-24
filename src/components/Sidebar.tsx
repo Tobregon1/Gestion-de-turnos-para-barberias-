@@ -174,7 +174,8 @@ export default function Sidebar() {
                   {currentStaff.fullName}
                 </p>
                 <p className="text-[10px] text-brass-light uppercase tracking-wider">
-                  {currentStaff.role === "admin" ? "Dueño / Admin" : "Barbero"}
+                  @{currentStaff.username} •{" "}
+                  {currentStaff.role === "admin" ? "Admin" : "Barbero"}
                 </p>
               </div>
               <button

@@ -140,7 +140,7 @@ export function serializeBarberBlock(row: BarberBlockRow) {
 export function serializeStaffProfile(row: StaffProfileRow) {
   return {
     id: row.id,
-    email: row.email,
+    username: row.username,
     fullName: row.fullName,
     role: row.role as StaffRole,
     barberId: row.barberId ?? null,

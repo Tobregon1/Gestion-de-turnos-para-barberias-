@@ -164,8 +164,10 @@ export const barberBlocks = pgTable(
 export const staffProfiles = pgTable(
   "staff_profiles",
   {
-    id: uuid("id").primaryKey(), // matches auth.users.id
-    email: text("email").notNull(),
+    id: uuid("id").defaultRandom().primaryKey(),
+    username: text("username").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    email: text("email"),
     fullName: text("full_name").notNull(),
     role: text("role").default("barber").notNull(), // admin | barber
     barberId: uuid("barber_id").references(() => barbers.id, {
@@ -177,7 +179,7 @@ export const staffProfiles = pgTable(
       .notNull(),
   },
   (t) => [
-    uniqueIndex("staff_profiles_email_uidx").on(t.email),
+    uniqueIndex("staff_profiles_username_uidx").on(t.username),
     index("staff_profiles_barber_id_idx").on(t.barberId),
     check("staff_profiles_role_check", sql`${t.role} IN ('admin', 'barber')`),
   ]

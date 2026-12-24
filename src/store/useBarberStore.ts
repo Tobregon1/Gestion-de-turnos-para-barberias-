@@ -71,7 +71,7 @@ export interface BarberBlock {
 
 export interface StaffMember {
   id: string;
-  email: string;
+  username: string;
   fullName: string;
   role: StaffRole;
   barberId: string | null;
@@ -158,7 +158,8 @@ interface BarberStore {
   addBlock: (data: BarberBlockInput) => Promise<ActionResult>;
   deleteBlock: (id: string) => Promise<ActionResult>;
   addStaffMember: (data: {
-    email: string;
+    username: string;
+    password: string;
     fullName: string;
     role: StaffRole;
     barberId?: string | null;
@@ -170,6 +171,7 @@ interface BarberStore {
       barberId?: string | null;
       active?: boolean;
       fullName?: string;
+      password?: string;
     }
   ) => Promise<ActionResult>;
   deleteStaffMember: (id: string) => Promise<ActionResult>;

@@ -5,6 +5,7 @@ import {
   CalendarOff,
   Clock,
   CreditCard,
+  KeyRound,
   Plus,
   Save,
   Shield,
@@ -80,7 +81,8 @@ export default function ConfiguracionPage() {
   const [addingBlock, setAddingBlock] = useState(false);
 
   // Nuevo miembro de staff
-  const [staffEmail, setStaffEmail] = useState("");
+  const [staffUsername, setStaffUsername] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
   const [staffName, setStaffName] = useState("");
   const [staffRole, setStaffRole] = useState<StaffRole>("barber");
   const [staffBarberId, setStaffBarberId] = useState<string>("");
@@ -173,22 +175,22 @@ export default function ConfiguracionPage() {
     e.preventDefault();
     setAddingStaff(true);
     const res = await addStaffMember({
-      email: staffEmail,
+      username: staffUsername,
+      password: staffPassword,
       fullName: staffName,
       role: staffRole,
       barberId: staffBarberId || null,
     });
     setAddingStaff(false);
     if (!res.ok) {
-      toast.error(res.error ?? "No se pudo autorizar el email");
+      toast.error(res.error ?? "No se pudo crear el usuario");
       return;
     }
-    setStaffEmail("");
+    setStaffUsername("");
+    setStaffPassword("");
     setStaffName("");
     setStaffBarberId("");
-    toast.success(
-      "Usuario autorizado. Ahora puede registrarse o iniciar sesión en /login."
-    );
+    toast.success("Usuario creado. Ya puede ingresar en /login.");
   };
 
   return (
@@ -670,25 +672,36 @@ export default function ConfiguracionPage() {
             <Shield className="w-5 h-5 text-brass" />
             <div>
               <h2 className="text-lg font-semibold text-sand">
-                Equipo y Accesos al Panel (Supabase Auth)
+                Equipo y Accesos al Panel (Usuario y Contraseña)
               </h2>
               <p className="text-xs text-stone-400">
-                Autorizá correos de barberos o socios. Un barbero vinculado solo
-                ve su agenda y sus comisiones.
+                Creá usuarios para tus barberos o socios. Un barbero vinculado
+                solo ve su agenda y sus comisiones.
               </p>
             </div>
           </div>
 
           <form
             onSubmit={handleAddStaff}
-            className="grid grid-cols-1 md:grid-cols-5 gap-3 bg-obsidian/60 border border-espresso rounded-xl p-4"
+            className="grid grid-cols-1 md:grid-cols-6 gap-3 bg-obsidian/60 border border-espresso rounded-xl p-4"
           >
             <input
-              type="email"
+              type="text"
               required
-              placeholder="barbero@email.com"
-              value={staffEmail}
-              onChange={(e) => setStaffEmail(e.target.value)}
+              autoCapitalize="none"
+              autoCorrect="off"
+              placeholder="Usuario (ej: lucas)"
+              value={staffUsername}
+              onChange={(e) => setStaffUsername(e.target.value)}
+              className="bg-charcoal border border-espresso rounded-lg px-3 py-2 text-sm text-sand"
+            />
+            <input
+              type="password"
+              required
+              minLength={4}
+              placeholder="Contraseña (mín. 4)"
+              value={staffPassword}
+              onChange={(e) => setStaffPassword(e.target.value)}
               className="bg-charcoal border border-espresso rounded-lg px-3 py-2 text-sm text-sand"
             />
             <input
@@ -724,7 +737,7 @@ export default function ConfiguracionPage() {
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brass hover:bg-brass-light text-obsidian font-semibold text-sm py-2"
             >
               <UserPlus className="w-4 h-4" />
-              {addingStaff ? "Guardando..." : "Autorizar"}
+              {addingStaff ? "Creando..." : "Crear"}
             </button>
           </form>
 
@@ -737,7 +750,9 @@ export default function ConfiguracionPage() {
                 >
                   <div>
                     <p className="font-medium text-sand">{member.fullName}</p>
-                    <p className="text-xs text-stone-400">{member.email}</p>
+                    <p className="text-xs text-stone-400 font-mono">
+                      @{member.username}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <select
@@ -772,11 +787,34 @@ export default function ConfiguracionPage() {
                         </option>
                       ))}
                     </select>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextPass = window.prompt(
+                          `Nueva contraseña para @${member.username} (mínimo 4 caracteres):`
+                        );
+                        if (!nextPass) return;
+                        if (nextPass.length < 4) {
+                          toast.error("Mínimo 4 caracteres");
+                          return;
+                        }
+                        const res = await updateStaffMember(member.id, {
+                          password: nextPass,
+                        });
+                        if (!res.ok) toast.error(res.error);
+                        else toast.success(`Contraseña de @${member.username} actualizada`);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-charcoal border border-espresso text-stone-300 hover:text-brass-light text-xs"
+                      title="Cambiar contraseña"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      Clave
+                    </button>
                     {currentStaff?.id !== member.id && (
                       <button
                         type="button"
                         onClick={async () => {
-                          if (!window.confirm(`¿Quitar acceso a ${member.email}?`))
+                          if (!window.confirm(`¿Quitar acceso a @${member.username}?`))
                             return;
                           const res = await deleteStaffMember(member.id);
                           if (!res.ok) toast.error(res.error);

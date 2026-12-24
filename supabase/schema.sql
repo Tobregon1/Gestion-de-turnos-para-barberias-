@@ -82,8 +82,10 @@ CREATE TABLE IF NOT EXISTS public.barber_blocks (
 );
 
 CREATE TABLE IF NOT EXISTS public.staff_profiles (
-  id uuid PRIMARY KEY,
-  email text NOT NULL,
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  username text NOT NULL,
+  password_hash text NOT NULL,
+  email text,
   full_name text NOT NULL,
   role text NOT NULL DEFAULT 'barber'
     CONSTRAINT staff_profiles_role_check CHECK (role IN ('admin', 'barber')),
@@ -91,6 +93,16 @@ CREATE TABLE IF NOT EXISTS public.staff_profiles (
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Migraciones idempotentes sobre staff_profiles existente
+ALTER TABLE public.staff_profiles ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE public.staff_profiles ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE public.staff_profiles ADD COLUMN IF NOT EXISTS username text;
+ALTER TABLE public.staff_profiles ADD COLUMN IF NOT EXISTS password_hash text;
+
+UPDATE public.staff_profiles
+SET username = lower(split_part(email, '@', 1))
+WHERE username IS NULL AND email IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS public.appointments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -192,7 +204,9 @@ CREATE INDEX IF NOT EXISTS cash_movements_barber_id_idx ON public.cash_movements
 CREATE INDEX IF NOT EXISTS cash_movements_created_at_idx ON public.cash_movements (created_at);
 CREATE INDEX IF NOT EXISTS barber_blocks_date_idx ON public.barber_blocks (block_date);
 CREATE INDEX IF NOT EXISTS barber_blocks_barber_date_idx ON public.barber_blocks (barber_id, block_date);
-CREATE UNIQUE INDEX IF NOT EXISTS staff_profiles_email_uidx ON public.staff_profiles (email);
+CREATE UNIQUE INDEX IF NOT EXISTS staff_profiles_username_uidx
+  ON public.staff_profiles (username)
+  WHERE username IS NOT NULL;
 CREATE INDEX IF NOT EXISTS staff_profiles_barber_id_idx ON public.staff_profiles (barber_id);
 
 -- Seguridad Supabase: RLS habilitado y permisos públicos revocados en todas las tablas

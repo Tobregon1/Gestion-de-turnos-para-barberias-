@@ -3,7 +3,7 @@
 Sistema full-stack profesional para barberías construido con **Next.js 15 (App Router)**, **React 19**, **TypeScript estricto**, **Tailwind CSS v4**, **Drizzle ORM** y **Supabase (PostgreSQL + Auth)**.
 
 ## Funcionalidades
-- **Panel administrativo protegido con Supabase Auth y roles (`Dueño / Admin` y `Barbero`):** login en `/login` con creación segura de la cuenta inicial del dueño y autorización de correos del equipo en `/configuracion`.
+- **Panel administrativo protegido con usuario y contraseña (`Dueño / Admin` y `Barbero`):** login en `/login` con contraseñas hasheadas (`scrypt`) en `staff_profiles` de Supabase y cookies de sesión firmadas (`HttpOnly`). El dueño crea usuarios y cambia claves para sus barberos desde `/configuracion`.
 - **Portal público de reservas online (`/reservar`):** flujo en 4 pasos (Servicio → Barbero o cualquiera disponible → Fecha/Horario en vivo → Datos) con comprobante digital, descarga `.ics`, link a WhatsApp y bloqueo transaccional anti-doble reserva.
 - **Autogestión del cliente (`/reservar/turno/[token]`):** consulta de estado, descarga de calendario, reprogramación y cancelación respetando la anticipación configurada.
 - **Horarios configurables (corrido o turno cortado) + bloqueos/francos (`/configuracion`):** franjas múltiples por día, feriados globales y descansos por barbero en Supabase.

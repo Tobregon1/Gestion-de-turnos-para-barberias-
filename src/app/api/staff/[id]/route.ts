@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, isDatabaseConfigured } from "@/db";
 import { staffProfiles } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
+import { hashPassword } from "@/lib/password";
 import { staffPatchSchema } from "@/lib/validations";
 import { serializeStaffProfile } from "@/lib/serializers";
 
@@ -42,6 +43,9 @@ export async function PATCH(
     if (parsed.data.active !== undefined) updateValues.active = parsed.data.active;
     if (parsed.data.fullName !== undefined)
       updateValues.fullName = parsed.data.fullName;
+    if (parsed.data.password !== undefined) {
+      updateValues.passwordHash = hashPassword(parsed.data.password);
+    }
 
     const [updated] = await db
       .update(staffProfiles)
@@ -63,7 +67,7 @@ export async function PATCH(
   } catch (error) {
     console.error("PATCH /api/staff/[id] error:", error);
     return NextResponse.json(
-      { error: "Error al actualizar miembro del equipo" },
+      { error: "Error al actualizar usuario" },
       { status: 500 }
     );
   }
@@ -109,7 +113,7 @@ export async function DELETE(
   } catch (error) {
     console.error("DELETE /api/staff/[id] error:", error);
     return NextResponse.json(
-      { error: "Error al eliminar miembro del equipo" },
+      { error: "Error al eliminar usuario" },
       { status: 500 }
     );
   }

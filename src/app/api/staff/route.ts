@@ -1,21 +1,13 @@
-import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { asc } from "drizzle-orm";
-import { z } from "zod";
 import { db, isDatabaseConfigured } from "@/db";
 import { staffProfiles } from "@/db/schema";
 import { requireStaff } from "@/lib/auth";
-import { staffRoleEnum } from "@/lib/validations";
+import { hashPassword } from "@/lib/password";
+import { createStaffSchema } from "@/lib/validations";
 import { serializeStaffProfile } from "@/lib/serializers";
 
 export const dynamic = "force-dynamic";
-
-const createStaffSchema = z.object({
-  email: z.string().trim().email("Email inválido"),
-  fullName: z.string().trim().min(2, "Ingresá el nombre").max(120),
-  role: staffRoleEnum.default("barber"),
-  barberId: z.string().uuid().nullable().optional(),
-});
 
 export async function GET() {
   const auth = await requireStaff({ adminOnly: true });
@@ -54,11 +46,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ mode: "localstorage" });
     }
 
+    const passwordHash = hashPassword(parsed.data.password);
+
     const [created] = await db
       .insert(staffProfiles)
       .values({
-        id: crypto.randomUUID(),
-        email: parsed.data.email.toLowerCase(),
+        username: parsed.data.username,
+        passwordHash,
         fullName: parsed.data.fullName,
         role: parsed.data.role,
         barberId: parsed.data.barberId ?? null,
@@ -77,13 +71,13 @@ export async function POST(req: Request) {
         : "";
     if (pgCode === "23505") {
       return NextResponse.json(
-        { error: "Ese email ya está registrado en el equipo" },
+        { error: "Ese nombre de usuario ya existe" },
         { status: 409 }
       );
     }
     console.error("POST /api/staff error:", error);
     return NextResponse.json(
-      { error: "Error al autorizar miembro del equipo" },
+      { error: "Error al crear usuario del equipo" },
       { status: 500 }
     );
   }
