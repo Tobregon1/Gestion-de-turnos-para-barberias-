@@ -10,14 +10,66 @@
   --color-brass: #c8963e;
   --color-brass-light: #e0b25c;
   --color-sand: #f5efe6;
+
+  --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
 }
 
 body {
   background-color: var(--color-obsidian);
   color: var(--color-sand);
   font-family: var(--font-sans);
+  overscroll-behavior: none;
 }
 
-h1, h2, .font-display {
+h1,
+h2,
+.font-display {
   font-family: var(--font-serif);
+}
+
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+@keyframes bookingPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.booking-panel-enter {
+  animation: bookingPanelEnter 190ms var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booking-panel-enter {
+    animation: none;
+  }
 }

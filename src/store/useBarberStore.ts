@@ -5,12 +5,22 @@ import { persist } from "zustand/middleware";
 import {
   AppointmentInput,
   AppointmentStatus,
+  BarberBlockInput,
   BarberInput,
+  CashCategory,
   CashMovementInput,
   ClientInput,
+  DepositStatus,
   PaymentMethod,
+  ProductInput,
   ServiceInput,
+  ShopSettingsInput,
+  StaffRole,
 } from "@/lib/validations";
+import {
+  DEFAULT_SHOP_SETTINGS,
+  type ShopScheduleSettings,
+} from "@/lib/booking";
 import { getTodayISO } from "@/lib/utils";
 
 export interface Barber extends BarberInput {
@@ -23,6 +33,11 @@ export interface Service extends ServiceInput {
   active: boolean;
 }
 
+export interface Product extends ProductInput {
+  id: string;
+  active: boolean;
+}
+
 export interface Client extends ClientInput {
   id: string;
 }
@@ -30,12 +45,37 @@ export interface Client extends ClientInput {
 export interface Appointment extends AppointmentInput {
   id: string;
   status: AppointmentStatus;
+  manageToken?: string;
+  depositAmountArs?: number;
+  depositStatus?: DepositStatus;
+  extrasArs?: number;
+  extrasSummary?: string;
 }
 
 export interface CashMovement extends CashMovementInput {
   id: string;
+  category: CashCategory;
   appointmentId?: string;
+  barberId?: string | null;
   createdAt: string;
+}
+
+export interface BarberBlock {
+  id: string;
+  barberId: string | null;
+  blockDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  reason: string;
+}
+
+export interface StaffMember {
+  id: string;
+  email: string;
+  fullName: string;
+  role: StaffRole;
+  barberId: string | null;
+  active: boolean;
 }
 
 export interface ActionResult {
@@ -43,12 +83,30 @@ export interface ActionResult {
   error?: string;
 }
 
+interface AppointmentPatchPayload {
+  status?: AppointmentStatus;
+  barberId?: string;
+  serviceId?: string;
+  appointmentDate?: string;
+  startTime?: string;
+  priceArs?: number;
+  paymentMethod?: PaymentMethod;
+  notes?: string;
+  extras?: { productId: string; quantity: number }[];
+}
+
 interface BarberStore {
   barbers: Barber[];
   services: Service[];
+  products: Product[];
   clients: Client[];
   appointments: Appointment[];
   cashMovements: CashMovement[];
+  settings: ShopScheduleSettings;
+  blocks: BarberBlock[];
+  staffList: StaffMember[];
+  currentStaff: StaffMember | null;
+  mercadoPagoReady: boolean;
   storageMode: "local" | "postgres";
   isLoading: boolean;
   isHydrated: boolean;
@@ -56,14 +114,65 @@ interface BarberStore {
   setStorageMode: (mode: "local" | "postgres") => void;
   hydrateFromServer: () => Promise<void>;
   addBarber: (data: BarberInput) => Promise<ActionResult>;
+  updateBarber: (
+    id: string,
+    patch: Partial<BarberInput>
+  ) => Promise<ActionResult>;
+  deleteBarber: (id: string) => Promise<ActionResult>;
   addService: (data: ServiceInput) => Promise<ActionResult>;
+  updateService: (
+    id: string,
+    patch: Partial<ServiceInput>
+  ) => Promise<ActionResult>;
+  deleteService: (id: string) => Promise<ActionResult>;
+  addProduct: (data: ProductInput) => Promise<ActionResult>;
+  updateProduct: (
+    id: string,
+    patch: Partial<ProductInput>
+  ) => Promise<ActionResult>;
+  deleteProduct: (id: string) => Promise<ActionResult>;
   addClient: (data: ClientInput) => Promise<ActionResult>;
+  updateClient: (
+    id: string,
+    patch: Partial<ClientInput>
+  ) => Promise<ActionResult>;
+  deleteClient: (id: string) => Promise<ActionResult>;
   addAppointment: (data: AppointmentInput) => Promise<ActionResult>;
+  updateAppointment: (
+    id: string,
+    patch: AppointmentPatchPayload
+  ) => Promise<ActionResult>;
   updateAppointmentStatus: (
     id: string,
     status: AppointmentStatus
   ) => Promise<ActionResult>;
+  deleteAppointment: (id: string) => Promise<ActionResult>;
   addCashMovement: (data: CashMovementInput) => Promise<ActionResult>;
+  recordCommissionPayout: (data: {
+    barberId: string;
+    amountArs: number;
+    paymentMethod: PaymentMethod;
+    periodLabel: string;
+  }) => Promise<ActionResult>;
+  updateSettings: (data: ShopSettingsInput) => Promise<ActionResult>;
+  addBlock: (data: BarberBlockInput) => Promise<ActionResult>;
+  deleteBlock: (id: string) => Promise<ActionResult>;
+  addStaffMember: (data: {
+    email: string;
+    fullName: string;
+    role: StaffRole;
+    barberId?: string | null;
+  }) => Promise<ActionResult>;
+  updateStaffMember: (
+    id: string,
+    patch: {
+      role?: StaffRole;
+      barberId?: string | null;
+      active?: boolean;
+      fullName?: string;
+    }
+  ) => Promise<ActionResult>;
+  deleteStaffMember: (id: string) => Promise<ActionResult>;
 }
 
 const uid = () => crypto.randomUUID();
@@ -112,6 +221,23 @@ const seedServices: Service[] = [
   },
 ];
 
+const seedProducts: Product[] = [
+  {
+    id: "55555555-5555-4555-8555-555555555501",
+    name: "Pomada Mate 100g",
+    priceArs: 8500,
+    stock: 12,
+    active: true,
+  },
+  {
+    id: "55555555-5555-4555-8555-555555555502",
+    name: "Aceite para Barba 30ml",
+    priceArs: 9500,
+    stock: 8,
+    active: true,
+  },
+];
+
 const seedClients: Client[] = [
   {
     id: "33333333-3333-4333-8333-333333333301",
@@ -140,18 +266,6 @@ const seedAppointments: Appointment[] = [
     status: "confirmado",
     notes: "",
   },
-  {
-    id: "44444444-4444-4444-8444-444444444402",
-    clientId: "33333333-3333-4333-8333-333333333302",
-    barberId: "11111111-1111-4111-8111-111111111102",
-    serviceId: "22222222-2222-4222-8222-222222222201",
-    appointmentDate: today,
-    startTime: "11:30",
-    priceArs: 10000,
-    paymentMethod: "mercado_pago",
-    status: "pendiente",
-    notes: "",
-  },
 ];
 
 async function extractErrorMessage(res: Response, fallback: string) {
@@ -168,9 +282,15 @@ export const useBarberStore = create<BarberStore>()(
     (set, get) => ({
       barbers: seedBarbers,
       services: seedServices,
+      products: seedProducts,
       clients: seedClients,
       appointments: seedAppointments,
       cashMovements: [],
+      settings: DEFAULT_SHOP_SETTINGS,
+      blocks: [],
+      staffList: [],
+      currentStaff: null,
+      mercadoPagoReady: false,
       storageMode: "local",
       isLoading: false,
       isHydrated: false,
@@ -183,6 +303,13 @@ export const useBarberStore = create<BarberStore>()(
         set({ isLoading: true, syncError: null });
         try {
           const res = await fetch("/api/bootstrap", { cache: "no-store" });
+          if (res.status === 401 || res.status === 403) {
+            set({ isLoading: false, isHydrated: true });
+            if (typeof window !== "undefined") {
+              window.location.href = "/login";
+            }
+            return;
+          }
           if (!res.ok) {
             const errorMsg = await extractErrorMessage(
               res,
@@ -195,11 +322,17 @@ export const useBarberStore = create<BarberStore>()(
           const payload = await res.json();
           if (payload.mode === "postgres" && payload.data) {
             set({
-              barbers: payload.data.barbers,
-              services: payload.data.services,
-              clients: payload.data.clients,
-              appointments: payload.data.appointments,
-              cashMovements: payload.data.cashMovements,
+              barbers: payload.data.barbers ?? [],
+              services: payload.data.services ?? [],
+              products: payload.data.products ?? [],
+              clients: payload.data.clients ?? [],
+              appointments: payload.data.appointments ?? [],
+              cashMovements: payload.data.cashMovements ?? [],
+              settings: payload.data.settings ?? DEFAULT_SHOP_SETTINGS,
+              blocks: payload.data.blocks ?? [],
+              staffList: payload.data.staffList ?? [],
+              currentStaff: payload.data.currentStaff ?? null,
+              mercadoPagoReady: Boolean(payload.data.mercadoPagoReady),
               storageMode: "postgres",
               isLoading: false,
               isHydrated: true,
@@ -233,25 +366,72 @@ export const useBarberStore = create<BarberStore>()(
             if (!res.ok) {
               return {
                 ok: false,
-                error: await extractErrorMessage(
-                  res,
-                  "No se pudo guardar el barbero"
-                ),
+                error: await extractErrorMessage(res, "Error al guardar barbero"),
               };
             }
             const json = await res.json();
             if (json.data) {
-              set((state) => ({ barbers: [...state.barbers, json.data] }));
+              set((s) => ({ barbers: [...s.barbers, json.data] }));
             }
             return { ok: true };
           } catch {
-            return { ok: false, error: "Error de red al guardar el barbero" };
+            return { ok: false, error: "Error de red al guardar barbero" };
           }
         }
-
-        set((state) => ({
-          barbers: [...state.barbers, { ...data, id: uid(), active: true }],
+        set((s) => ({
+          barbers: [...s.barbers, { ...data, id: uid(), active: true }],
         }));
+        return { ok: true };
+      },
+
+      updateBarber: async (id, patch) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/barbers/${id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(patch),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al editar barbero"),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({
+                barbers: s.barbers.map((b) => (b.id === id ? json.data : b)),
+              }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al editar barbero" };
+          }
+        }
+        set((s) => ({
+          barbers: s.barbers.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+        }));
+        return { ok: true };
+      },
+
+      deleteBarber: async (id) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/barbers/${id}`, { method: "DELETE" });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al eliminar barbero"),
+              };
+            }
+            set((s) => ({ barbers: s.barbers.filter((b) => b.id !== id) }));
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al eliminar barbero" };
+          }
+        }
+        set((s) => ({ barbers: s.barbers.filter((b) => b.id !== id) }));
         return { ok: true };
       },
 
@@ -266,25 +446,156 @@ export const useBarberStore = create<BarberStore>()(
             if (!res.ok) {
               return {
                 ok: false,
-                error: await extractErrorMessage(
-                  res,
-                  "No se pudo guardar el servicio"
-                ),
+                error: await extractErrorMessage(res, "Error al guardar servicio"),
               };
             }
             const json = await res.json();
             if (json.data) {
-              set((state) => ({ services: [...state.services, json.data] }));
+              set((s) => ({ services: [...s.services, json.data] }));
             }
             return { ok: true };
           } catch {
-            return { ok: false, error: "Error de red al guardar el servicio" };
+            return { ok: false, error: "Error de red al guardar servicio" };
           }
         }
-
-        set((state) => ({
-          services: [...state.services, { ...data, id: uid(), active: true }],
+        set((s) => ({
+          services: [...s.services, { ...data, id: uid(), active: true }],
         }));
+        return { ok: true };
+      },
+
+      updateService: async (id, patch) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/services/${id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(patch),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al editar servicio"),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({
+                services: s.services.map((svc) =>
+                  svc.id === id ? json.data : svc
+                ),
+              }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al editar servicio" };
+          }
+        }
+        set((s) => ({
+          services: s.services.map((svc) =>
+            svc.id === id ? { ...svc, ...patch } : svc
+          ),
+        }));
+        return { ok: true };
+      },
+
+      deleteService: async (id) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/services/${id}`, { method: "DELETE" });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al eliminar servicio"),
+              };
+            }
+            set((s) => ({ services: s.services.filter((svc) => svc.id !== id) }));
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al eliminar servicio" };
+          }
+        }
+        set((s) => ({ services: s.services.filter((svc) => svc.id !== id) }));
+        return { ok: true };
+      },
+
+      addProduct: async (data) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch("/api/products", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al crear producto"),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({ products: [...s.products, json.data] }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al crear producto" };
+          }
+        }
+        set((s) => ({
+          products: [...s.products, { ...data, id: uid(), active: true }],
+        }));
+        return { ok: true };
+      },
+
+      updateProduct: async (id, patch) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/products/${id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(patch),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al editar producto"),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({
+                products: s.products.map((p) => (p.id === id ? json.data : p)),
+              }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al editar producto" };
+          }
+        }
+        set((s) => ({
+          products: s.products.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+        }));
+        return { ok: true };
+      },
+
+      deleteProduct: async (id) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/products/${id}`, { method: "DELETE" });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al eliminar producto"),
+              };
+            }
+            set((s) => ({ products: s.products.filter((p) => p.id !== id) }));
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al eliminar producto" };
+          }
+        }
+        set((s) => ({ products: s.products.filter((p) => p.id !== id) }));
         return { ok: true };
       },
 
@@ -299,25 +610,70 @@ export const useBarberStore = create<BarberStore>()(
             if (!res.ok) {
               return {
                 ok: false,
-                error: await extractErrorMessage(
-                  res,
-                  "No se pudo guardar el cliente"
-                ),
+                error: await extractErrorMessage(res, "Error al guardar cliente"),
               };
             }
             const json = await res.json();
             if (json.data) {
-              set((state) => ({ clients: [json.data, ...state.clients] }));
+              set((s) => ({ clients: [json.data, ...s.clients] }));
             }
             return { ok: true };
           } catch {
-            return { ok: false, error: "Error de red al guardar el cliente" };
+            return { ok: false, error: "Error de red al guardar cliente" };
           }
         }
+        set((s) => ({ clients: [{ ...data, id: uid() }, ...s.clients] }));
+        return { ok: true };
+      },
 
-        set((state) => ({
-          clients: [{ ...data, id: uid() }, ...state.clients],
+      updateClient: async (id, patch) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/clients/${id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(patch),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al editar cliente"),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({
+                clients: s.clients.map((c) => (c.id === id ? json.data : c)),
+              }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al editar cliente" };
+          }
+        }
+        set((s) => ({
+          clients: s.clients.map((c) => (c.id === id ? { ...c, ...patch } : c)),
         }));
+        return { ok: true };
+      },
+
+      deleteClient: async (id) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/clients/${id}`, { method: "DELETE" });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al eliminar cliente"),
+              };
+            }
+            set((s) => ({ clients: s.clients.filter((c) => c.id !== id) }));
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al eliminar cliente" };
+          }
+        }
+        set((s) => ({ clients: s.clients.filter((c) => c.id !== id) }));
         return { ok: true };
       },
 
@@ -332,69 +688,62 @@ export const useBarberStore = create<BarberStore>()(
             if (!res.ok) {
               return {
                 ok: false,
-                error: await extractErrorMessage(
-                  res,
-                  "No se pudo agendar el turno"
-                ),
+                error: await extractErrorMessage(res, "Error al agendar turno"),
               };
             }
             const json = await res.json();
             if (json.data) {
-              set((state) => ({
-                appointments: [...state.appointments, json.data],
-              }));
+              set((s) => ({ appointments: [...s.appointments, json.data] }));
             }
             return { ok: true };
           } catch {
-            return { ok: false, error: "Error de red al agendar el turno" };
+            return { ok: false, error: "Error de red al agendar turno" };
           }
         }
-
         const newAppt: Appointment = { ...data, id: uid(), status: "pendiente" };
-        set((state) => ({
-          appointments: [...state.appointments, newAppt],
-        }));
+        set((s) => ({ appointments: [...s.appointments, newAppt] }));
         return { ok: true };
       },
 
-      updateAppointmentStatus: async (id, status) => {
+      updateAppointment: async (id, patch) => {
         if (get().storageMode === "postgres") {
           try {
             const res = await fetch(`/api/appointments/${id}`, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ status }),
+              body: JSON.stringify(patch),
             });
             if (!res.ok) {
               return {
                 ok: false,
-                error: await extractErrorMessage(
-                  res,
-                  "No se pudo actualizar el turno"
-                ),
+                error: await extractErrorMessage(res, "Error al actualizar turno"),
               };
             }
             const json = await res.json();
             const updatedAppt: Appointment | undefined = json.data?.appointment;
-            const createdCash: CashMovement | null | undefined =
-              json.data?.cashMovement;
+            const createdMovements: CashMovement[] =
+              json.data?.cashMovements ??
+              (json.data?.cashMovement ? [json.data.cashMovement] : []);
+            const updatedProducts: Product[] = json.data?.updatedProducts ?? [];
 
-            set((state) => ({
+            set((s) => ({
               appointments: updatedAppt
-                ? state.appointments.map((a) =>
-                    a.id === id ? updatedAppt : a
-                  )
-                : state.appointments,
-              cashMovements: createdCash
-                ? [createdCash, ...state.cashMovements]
-                : state.cashMovements,
+                ? s.appointments.map((a) => (a.id === id ? updatedAppt : a))
+                : s.appointments,
+              cashMovements:
+                createdMovements.length > 0
+                  ? [...createdMovements, ...s.cashMovements]
+                  : s.cashMovements,
+              products:
+                updatedProducts.length > 0
+                  ? s.products.map(
+                      (p) => updatedProducts.find((up) => up.id === p.id) ?? p
+                    )
+                  : s.products,
             }));
             return { ok: true };
           } catch {
-            return {
-              ok: false,
-              error: "Error de red al actualizar el turno",
-            };
+            return { ok: false, error: "Error de red al actualizar turno" };
           }
         }
 
@@ -402,31 +751,65 @@ export const useBarberStore = create<BarberStore>()(
         const target = state.appointments.find((a) => a.id === id);
         if (!target) return { ok: false, error: "Turno no encontrado" };
 
-        const updatedAppointments = state.appointments.map((a) =>
-          a.id === id ? { ...a, status } : a
-        );
-
+        const merged: Appointment = { ...target, ...patch };
         let updatedCash = state.cashMovements;
         if (
-          status === "completado" &&
+          patch.status === "completado" &&
           target.status !== "completado" &&
-          target.priceArs > 0
+          merged.priceArs > 0
         ) {
-          const client = state.clients.find((c) => c.id === target.clientId);
-          const service = state.services.find((s) => s.id === target.serviceId);
-          const movement: CashMovement = {
-            id: uid(),
-            type: "ingreso",
-            amountArs: target.priceArs,
-            paymentMethod: target.paymentMethod as PaymentMethod,
-            description: `Turno: ${client?.fullName ?? "Cliente"} - ${service?.name ?? "Servicio"}`,
-            appointmentId: target.id,
-            createdAt: new Date().toISOString(),
-          };
-          updatedCash = [movement, ...state.cashMovements];
+          const client = state.clients.find((c) => c.id === merged.clientId);
+          const service = state.services.find((s) => s.id === merged.serviceId);
+          updatedCash = [
+            {
+              id: uid(),
+              type: "ingreso",
+              category: "turno",
+              amountArs: merged.priceArs,
+              paymentMethod: merged.paymentMethod as PaymentMethod,
+              description: `Turno: ${client?.fullName ?? "Cliente"} - ${service?.name ?? "Servicio"}`,
+              appointmentId: merged.id,
+              barberId: merged.barberId,
+              createdAt: new Date().toISOString(),
+            },
+            ...state.cashMovements,
+          ];
         }
 
-        set({ appointments: updatedAppointments, cashMovements: updatedCash });
+        set({
+          appointments: state.appointments.map((a) => (a.id === id ? merged : a)),
+          cashMovements: updatedCash,
+        });
+        return { ok: true };
+      },
+
+      updateAppointmentStatus: async (id, status) => {
+        return get().updateAppointment(id, { status });
+      },
+
+      deleteAppointment: async (id) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/appointments/${id}`, {
+              method: "DELETE",
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al eliminar turno"),
+              };
+            }
+            set((s) => ({
+              appointments: s.appointments.filter((a) => a.id !== id),
+            }));
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al eliminar turno" };
+          }
+        }
+        set((s) => ({
+          appointments: s.appointments.filter((a) => a.id !== id),
+        }));
         return { ok: true };
       },
 
@@ -443,42 +826,233 @@ export const useBarberStore = create<BarberStore>()(
                 ok: false,
                 error: await extractErrorMessage(
                   res,
-                  "No se pudo registrar el movimiento"
+                  "Error al registrar movimiento"
                 ),
               };
             }
             const json = await res.json();
             if (json.data) {
-              set((state) => ({
-                cashMovements: [json.data, ...state.cashMovements],
-              }));
+              set((s) => ({ cashMovements: [json.data, ...s.cashMovements] }));
             }
             return { ok: true };
           } catch {
-            return {
-              ok: false,
-              error: "Error de red al registrar el movimiento",
-            };
+            return { ok: false, error: "Error de red al registrar movimiento" };
           }
         }
-
-        set((state) => ({
+        set((s) => ({
           cashMovements: [
-            { ...data, id: uid(), createdAt: new Date().toISOString() },
-            ...state.cashMovements,
+            {
+              ...data,
+              category: data.category ?? "general",
+              id: uid(),
+              createdAt: new Date().toISOString(),
+            },
+            ...s.cashMovements,
           ],
         }));
         return { ok: true };
       },
+
+      recordCommissionPayout: async (data) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch("/api/commissions/payout", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(
+                  res,
+                  "Error al registrar pago de comisión"
+                ),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({ cashMovements: [json.data, ...s.cashMovements] }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al liquidar comisión" };
+          }
+        }
+
+        const barber = get().barbers.find((b) => b.id === data.barberId);
+        return get().addCashMovement({
+          type: "egreso",
+          category: "comision",
+          amountArs: data.amountArs,
+          paymentMethod: data.paymentMethod,
+          description: `Liquidación comisión: ${barber?.name ?? "Barbero"} (${data.periodLabel})`,
+          barberId: data.barberId,
+        });
+      },
+
+      updateSettings: async (data) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch("/api/settings", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(
+                  res,
+                  "Error al guardar configuración"
+                ),
+              };
+            }
+            const json = await res.json();
+            if (json.data) set({ settings: json.data });
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al guardar configuración" };
+          }
+        }
+        set({ settings: data });
+        return { ok: true };
+      },
+
+      addBlock: async (data) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch("/api/blocks", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al crear bloqueo"),
+              };
+            }
+            const json = await res.json();
+            if (json.data) {
+              set((s) => ({ blocks: [...s.blocks, json.data] }));
+            }
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al crear bloqueo" };
+          }
+        }
+        set((s) => ({
+          blocks: [
+            ...s.blocks,
+            {
+              id: uid(),
+              barberId: data.barberId ?? null,
+              blockDate: data.blockDate,
+              startTime: data.startTime ?? null,
+              endTime: data.endTime ?? null,
+              reason: data.reason,
+            },
+          ],
+        }));
+        return { ok: true };
+      },
+
+      deleteBlock: async (id) => {
+        if (get().storageMode === "postgres") {
+          try {
+            const res = await fetch(`/api/blocks/${id}`, { method: "DELETE" });
+            if (!res.ok) {
+              return {
+                ok: false,
+                error: await extractErrorMessage(res, "Error al quitar bloqueo"),
+              };
+            }
+            set((s) => ({ blocks: s.blocks.filter((b) => b.id !== id) }));
+            return { ok: true };
+          } catch {
+            return { ok: false, error: "Error de red al quitar bloqueo" };
+          }
+        }
+        set((s) => ({ blocks: s.blocks.filter((b) => b.id !== id) }));
+        return { ok: true };
+      },
+
+      addStaffMember: async (data) => {
+        try {
+          const res = await fetch("/api/staff", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+          });
+          if (!res.ok) {
+            return {
+              ok: false,
+              error: await extractErrorMessage(res, "Error al agregar usuario"),
+            };
+          }
+          const json = await res.json();
+          if (json.data) {
+            set((s) => ({ staffList: [...s.staffList, json.data] }));
+          }
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Error de red al agregar usuario" };
+        }
+      },
+
+      updateStaffMember: async (id, patch) => {
+        try {
+          const res = await fetch(`/api/staff/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch),
+          });
+          if (!res.ok) {
+            return {
+              ok: false,
+              error: await extractErrorMessage(res, "Error al actualizar usuario"),
+            };
+          }
+          const json = await res.json();
+          if (json.data) {
+            set((s) => ({
+              staffList: s.staffList.map((st) => (st.id === id ? json.data : st)),
+            }));
+          }
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Error de red al actualizar usuario" };
+        }
+      },
+
+      deleteStaffMember: async (id) => {
+        try {
+          const res = await fetch(`/api/staff/${id}`, { method: "DELETE" });
+          if (!res.ok) {
+            return {
+              ok: false,
+              error: await extractErrorMessage(res, "Error al quitar usuario"),
+            };
+          }
+          set((s) => ({ staffList: s.staffList.filter((st) => st.id !== id) }));
+          return { ok: true };
+        } catch {
+          return { ok: false, error: "Error de red al quitar usuario" };
+        }
+      },
     }),
     {
-      name: "barber-pro-storage-v2",
+      name: "barber-pro-storage-v3",
       partialize: (state) => ({
         barbers: state.barbers,
         services: state.services,
+        products: state.products,
         clients: state.clients,
         appointments: state.appointments,
         cashMovements: state.cashMovements,
+        settings: state.settings,
+        blocks: state.blocks,
       }),
     }
   )

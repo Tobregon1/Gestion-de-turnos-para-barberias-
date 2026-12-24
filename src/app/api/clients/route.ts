@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { desc } from "drizzle-orm";
 import { db, isDatabaseConfigured } from "@/db";
 import { clients } from "@/db/schema";
+import { requireStaff } from "@/lib/auth";
 import { clientSchema } from "@/lib/validations";
 import { serializeClient } from "@/lib/serializers";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const auth = await requireStaff();
+  if (!auth.ok) return auth.response;
+
   if (!isDatabaseConfigured || !db) {
     return NextResponse.json({ mode: "localstorage", data: [] });
   }
@@ -31,22 +35,22 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireStaff();
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
     const parsed = clientSchema.safeParse(body);
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.flatten() },
+        { error: parsed.error.issues[0]?.message ?? "Datos inválidos" },
         { status: 400 }
       );
     }
 
     if (!isDatabaseConfigured || !db) {
-      return NextResponse.json({
-        mode: "localstorage",
-        message: "Sin DATABASE_URL: guardado en LocalStorage del navegador.",
-      });
+      return NextResponse.json({ mode: "localstorage" });
     }
 
     const [created] = await db

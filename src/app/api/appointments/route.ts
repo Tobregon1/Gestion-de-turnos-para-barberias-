@@ -1,22 +1,38 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, isDatabaseConfigured } from "@/db";
 import { appointments } from "@/db/schema";
+import { requireStaff } from "@/lib/auth";
 import { appointmentSchema } from "@/lib/validations";
 import { serializeAppointment } from "@/lib/serializers";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const auth = await requireStaff();
+  if (!auth.ok) return auth.response;
+
   if (!isDatabaseConfigured || !db) {
     return NextResponse.json({ mode: "localstorage", data: [] });
   }
 
   try {
-    const rows = await db
-      .select()
-      .from(appointments)
-      .orderBy(asc(appointments.appointmentDate), asc(appointments.startTime));
+    const linkedBarberId =
+      auth.staff && auth.staff.role === "barber" && auth.staff.barberId
+        ? auth.staff.barberId
+        : null;
+
+    const rows = linkedBarberId
+      ? await db
+          .select()
+          .from(appointments)
+          .where(eq(appointments.barberId, linkedBarberId))
+          .orderBy(asc(appointments.appointmentDate), asc(appointments.startTime))
+      : await db
+          .select()
+          .from(appointments)
+          .orderBy(asc(appointments.appointmentDate), asc(appointments.startTime));
 
     return NextResponse.json({
       mode: "postgres",
@@ -32,23 +48,25 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireStaff();
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
     const parsed = appointmentSchema.safeParse(body);
 
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.flatten() },
+        { error: parsed.error.issues[0]?.message ?? "Datos inválidos" },
         { status: 400 }
       );
     }
 
     if (!isDatabaseConfigured || !db) {
-      return NextResponse.json({
-        mode: "localstorage",
-        message: "Sin DATABASE_URL: guardado en LocalStorage del navegador.",
-      });
+      return NextResponse.json({ mode: "localstorage" });
     }
+
+    const manageToken = crypto.randomBytes(16).toString("hex");
 
     const [created] = await db
       .insert(appointments)
@@ -61,6 +79,7 @@ export async function POST(req: Request) {
         priceArs: String(parsed.data.priceArs),
         paymentMethod: parsed.data.paymentMethod,
         notes: parsed.data.notes || null,
+        manageToken,
       })
       .returning();
 
@@ -68,7 +87,17 @@ export async function POST(req: Request) {
       { mode: "postgres", data: serializeAppointment(created) },
       { status: 201 }
     );
-  } catch (error) {
+  } catch (error: unknown) {
+    const pgCode =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (pgCode === "23505") {
+      return NextResponse.json(
+        { error: "Ese barbero ya tiene un turno en ese horario" },
+        { status: 409 }
+      );
+    }
     console.error("POST /api/appointments error:", error);
     return NextResponse.json(
       { error: "Error interno al crear el turno" },

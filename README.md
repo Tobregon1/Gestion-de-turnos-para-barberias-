@@ -1,66 +1,35 @@
-# Barber Club — Sistema de Gestión para Barberías
+# Barber Club — Sistema de Gestión y Reservas para Barberías
 
-Base profesional lista para importar en **Antigravity** y continuar el desarrollo, replicando el mismo stack moderno de tu sistema femenino pero adaptado a barberías y peluquerías masculinas.
+Sistema full-stack profesional para barberías construido con **Next.js 15 (App Router)**, **React 19**, **TypeScript estricto**, **Tailwind CSS v4**, **Drizzle ORM** y **Supabase (PostgreSQL + Auth)**.
 
-## Stack Tecnológico
-- **Framework:** Next.js 15 (App Router) + React 19 + TypeScript estricto
-- **Estilos:** Tailwind CSS v4 con tokens de diseño cálidos/masculinos (`Playfair Display` + `Plus Jakarta Sans` vía `next/font/google`)
-- **Estado y validación:** Zustand + Zod (validación compartida entre UI y API)
-- **Visualización y UX:** Recharts, Lucide React y Sonner (notificaciones)
-- **Base de datos (lista para nube):** Drizzle ORM + PostgreSQL (`pg`), preparado para **Supabase**, **Neon** o PostgreSQL estándar, con fallback automático a `LocalStorage` si todavía no configuraste `DATABASE_URL`.
+## Funcionalidades
+- **Panel administrativo protegido con Supabase Auth y roles (`Dueño / Admin` y `Barbero`):** login en `/login` con creación segura de la cuenta inicial del dueño y autorización de correos del equipo en `/configuracion`.
+- **Portal público de reservas online (`/reservar`):** flujo en 4 pasos (Servicio → Barbero o cualquiera disponible → Fecha/Horario en vivo → Datos) con comprobante digital, descarga `.ics`, link a WhatsApp y bloqueo transaccional anti-doble reserva.
+- **Autogestión del cliente (`/reservar/turno/[token]`):** consulta de estado, descarga de calendario, reprogramación y cancelación respetando la anticipación configurada.
+- **Horarios configurables (corrido o turno cortado) + bloqueos/francos (`/configuracion`):** franjas múltiples por día, feriados globales y descansos por barbero en Supabase.
+- **Agenda completa (`/agenda`):** crear, confirmar, reprogramar, cancelar y cobrar sumando **productos extras** (descuenta stock y registra ingresos en Caja descontando señas ya pagadas).
+- **Clientes con ficha e historial (`/clientes`) + Alertas de retorno (`/`):** búsqueda, edición, historial completo de visitas y alertas de clientes con más de 25 días sin volver.
+- **Barberos, Servicios y Productos (`/barberos`, `/servicios`):** CRUD completo, pausar/reactivar y control de stock.
+- **Caja Diaria (`/caja`) y Comisiones (`/comisiones`):** filtro por período, desglose por medio de pago, exportación CSV para Excel y liquidación automática de comisiones por barbero.
+- **Señas online con Mercado Pago (opcional):** Checkout Pro + webhook `/api/webhooks/mercadopago` para confirmar turnos y acreditar señas en Caja automáticamente.
+- **PWA instalable:** manifest (`/manifest.webmanifest`), íconos adaptativos y ajustes táctiles para celulares.
 
-## Estructura del Proyecto
-```text
-src/
-├── app/
-│   ├── layout.tsx
-│   ├── page.tsx
-│   ├── agenda/page.tsx
-│   ├── clientes/page.tsx
-│   ├── barberos/page.tsx
-│   ├── servicios/page.tsx
-│   ├── caja/page.tsx
-│   └── api/
-│       ├── health/route.ts
-│       ├── bootstrap/route.ts
-│       ├── barbers/route.ts
-│       ├── services/route.ts
-│       ├── clients/route.ts
-│       ├── appointments/route.ts
-│       ├── appointments/[id]/route.ts
-│       └── cash-movements/route.ts
-├── components/
-│   ├── Sidebar.tsx
-│   ├── StoreHydrator.tsx
-│   └── RevenueChart.tsx
-├── db/
-│   ├── index.ts
-│   └── schema.ts
-├── lib/
-│   ├── serializers.ts
-│   ├── validations.ts
-│   └── utils.ts
-└── store/
-    └── useBarberStore.ts
-supabase/
-└── schema.sql
-scripts/
-└── seed.mjs
-```
-
-## Cómo arrancar en Antigravity
+## Cómo arrancar
 1. Instalá dependencias:
    ```bash
    npm install
    ```
-2. Corré en desarrollo (funciona al instante con `LocalStorage` si no hay `DATABASE_URL`):
+2. Copiá `.env.local.example` a `.env.local` y configurá:
+   - `DATABASE_URL` (Supabase Transaction o Session Pooler)
+   - `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   - Opcional: `MERCADOPAGO_ACCESS_TOKEN` y `NEXT_PUBLIC_APP_URL`
+3. Aplicá el esquema, índices, seguridad RLS y datos iniciales en Supabase:
+   ```bash
+   npm run db:seed
+   ```
+4. Corré en desarrollo:
    ```bash
    npm run dev
    ```
-3. Para conectar **Supabase / PostgreSQL**:
-   - Copiá `.env.local.example` a `.env.local` y pegá tu `DATABASE_URL` (desde Supabase Dashboard → **Connect → Session pooler** o **Transaction pooler**), `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-   - Aplicá el esquema, índices, RLS y datos iniciales en Supabase:
-     ```bash
-     npm run db:seed
-     ```
-     (O alternativamente `npm run db:push` para sincronizar con Drizzle Kit).
+   - Panel interno: `http://localhost:3000/` (te pedirá crear tu cuenta inicial de Dueño en `/login`).
+   - Portal para clientes: `http://localhost:3000/reservar`.
