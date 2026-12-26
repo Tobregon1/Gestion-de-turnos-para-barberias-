@@ -66,25 +66,23 @@ export async function GET() {
             .select()
             .from(appointments)
             .orderBy(asc(appointments.appointmentDate), asc(appointments.startTime)),
-      linkedBarberId
+      isAdmin
         ? db
             .select()
             .from(cashMovements)
-            .where(eq(cashMovements.barberId, linkedBarberId))
             .orderBy(desc(cashMovements.createdAt))
-        : db
-            .select()
-            .from(cashMovements)
-            .orderBy(desc(cashMovements.createdAt)),
+        : Promise.resolve([]),
       db
         .select()
         .from(shopSettings)
         .where(eq(shopSettings.id, "default"))
         .limit(1),
-      db
-        .select()
-        .from(barberBlocks)
-        .orderBy(asc(barberBlocks.blockDate), asc(barberBlocks.startTime)),
+      isAdmin
+        ? db
+            .select()
+            .from(barberBlocks)
+            .orderBy(asc(barberBlocks.blockDate), asc(barberBlocks.startTime))
+        : Promise.resolve([]),
       isAdmin
         ? db.select().from(staffProfiles).orderBy(asc(staffProfiles.createdAt))
         : Promise.resolve([]),

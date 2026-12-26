@@ -675,8 +675,9 @@ export default function ConfiguracionPage() {
                 Equipo y Accesos al Panel (Usuario y Contraseña)
               </h2>
               <p className="text-xs text-stone-400">
-                Creá usuarios para tus barberos o socios. Un barbero vinculado
-                solo ve su agenda y sus comisiones.
+                Dueño / Admin tiene acceso total. El rol Barbero solo ve Agenda
+                y Clientes (si lo vinculás a un barbero, ve únicamente sus
+                turnos).
               </p>
             </div>
           </div>

@@ -10,6 +10,21 @@ const PUBLIC_API_PREFIXES = [
   "/api/webhooks",
 ];
 
+const BARBER_ALLOWED_PAGE_PREFIXES = ["/agenda", "/clientes"];
+const ADMIN_ONLY_API_PREFIXES = [
+  "/api/cash-movements",
+  "/api/commissions",
+  "/api/settings",
+  "/api/staff",
+  "/api/blocks",
+];
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 function isPublicPath(pathname: string): boolean {
   if (
     pathname === "/manifest.webmanifest" ||
@@ -18,21 +33,10 @@ function isPublicPath(pathname: string): boolean {
   ) {
     return true;
   }
-  if (
-    PUBLIC_PAGE_PREFIXES.some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    )
-  ) {
-    return true;
-  }
-  if (
-    PUBLIC_API_PREFIXES.some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    )
-  ) {
-    return true;
-  }
-  return false;
+  return (
+    matchesPrefix(pathname, PUBLIC_PAGE_PREFIXES) ||
+    matchesPrefix(pathname, PUBLIC_API_PREFIXES)
+  );
 }
 
 export async function middleware(request: NextRequest) {
@@ -61,6 +65,26 @@ export async function middleware(request: NextRequest) {
     url.pathname = "/login";
     url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
+  }
+
+  // Restricción de rol: los barberos solo acceden a Agenda y Clientes
+  if (session.role === "barber") {
+    if (pathname.startsWith("/api/")) {
+      if (matchesPrefix(pathname, ADMIN_ONLY_API_PREFIXES)) {
+        return NextResponse.json(
+          { error: "Esta sección es exclusiva del administrador." },
+          { status: 403 }
+        );
+      }
+      return NextResponse.next();
+    }
+
+    if (!matchesPrefix(pathname, BARBER_ALLOWED_PAGE_PREFIXES)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/agenda";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
   }
 
   return NextResponse.next();

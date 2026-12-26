@@ -22,28 +22,28 @@ import { toast } from "sonner";
 import { useBarberStore } from "@/store/useBarberStore";
 
 const navItems = [
-  { href: "/", label: "Panel", icon: LayoutDashboard, adminOnly: false },
+  { href: "/", label: "Panel", icon: LayoutDashboard, adminOnly: true },
   { href: "/agenda", label: "Agenda", icon: CalendarDays, adminOnly: false },
   { href: "/clientes", label: "Clientes", icon: Users, adminOnly: false },
-  { href: "/barberos", label: "Barberos", icon: UserCheck, adminOnly: false },
+  { href: "/barberos", label: "Barberos", icon: UserCheck, adminOnly: true },
   {
     href: "/servicios",
     label: "Servicios y Productos",
     icon: Scissors,
-    adminOnly: false,
+    adminOnly: true,
   },
-  { href: "/caja", label: "Caja Diaria", icon: Wallet, adminOnly: false },
+  { href: "/caja", label: "Caja Diaria", icon: Wallet, adminOnly: true },
   {
     href: "/comisiones",
     label: "Comisiones",
     icon: Percent,
-    adminOnly: false,
+    adminOnly: true,
   },
   {
     href: "/configuracion",
     label: "Configuración",
     icon: Settings,
-    adminOnly: false,
+    adminOnly: true,
   },
 ];
 
@@ -53,6 +53,11 @@ export default function Sidebar() {
   const [open, setOpen] = useState(false);
   const currentStaff = useBarberStore((state) => state.currentStaff);
   const shopName = useBarberStore((state) => state.settings.shopName);
+
+  const isBarber = currentStaff?.role === "barber";
+  const visibleNavItems = isBarber
+    ? navItems.filter((item) => !item.adminOnly)
+    : navItems;
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -99,7 +104,7 @@ export default function Sidebar() {
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
             return (

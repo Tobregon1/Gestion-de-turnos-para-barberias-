@@ -10,7 +10,7 @@ import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const auth = await requireStaff();
+  const auth = await requireStaff({ adminOnly: true });
   if (!auth.ok) return auth.response;
 
   const settings = await getLiveShopSettings();

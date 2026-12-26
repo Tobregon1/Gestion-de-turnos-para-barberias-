@@ -33,8 +33,12 @@ export default function LoginPage() {
         const json = await res.json();
         if (!active) return;
 
-        if (!json.authEnabled || (json.authenticated && json.staff)) {
+        if (!json.authEnabled) {
           router.replace("/");
+          return;
+        }
+        if (json.authenticated && json.staff) {
+          router.replace(json.staff.role === "barber" ? "/agenda" : "/");
           return;
         }
 
@@ -82,11 +86,19 @@ export default function LoginPage() {
           : `Bienvenido, ${json.staff?.fullName ?? username}`
       );
 
+      const isBarber = json.staff?.role === "barber";
       const params = new URLSearchParams(window.location.search);
       const next = params.get("next");
-      router.replace(
-        next && next.startsWith("/") && !next.startsWith("//") ? next : "/"
-      );
+      const safeNext =
+        next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+
+      const destination = isBarber
+        ? safeNext === "/clientes"
+          ? "/clientes"
+          : "/agenda"
+        : (safeNext ?? "/");
+
+      router.replace(destination);
       router.refresh();
     } catch {
       toast.error("Error de conexión con el servidor");

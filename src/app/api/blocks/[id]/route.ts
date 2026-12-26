@@ -11,7 +11,7 @@ export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireStaff();
+  const auth = await requireStaff({ adminOnly: true });
   if (!auth.ok) return auth.response;
 
   try {

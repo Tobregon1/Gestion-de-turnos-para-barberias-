@@ -67,12 +67,16 @@ export async function POST(req: Request) {
     }
 
     const manageToken = crypto.randomBytes(16).toString("hex");
+    const effectiveBarberId =
+      auth.staff && auth.staff.role === "barber" && auth.staff.barberId
+        ? auth.staff.barberId
+        : parsed.data.barberId;
 
     const [created] = await db
       .insert(appointments)
       .values({
         clientId: parsed.data.clientId,
-        barberId: parsed.data.barberId,
+        barberId: effectiveBarberId,
         serviceId: parsed.data.serviceId,
         appointmentDate: parsed.data.appointmentDate,
         startTime: parsed.data.startTime,

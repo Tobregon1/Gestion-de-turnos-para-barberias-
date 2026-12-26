@@ -26,6 +26,7 @@ export default function AgendaPage() {
     barbers,
     services,
     products,
+    currentStaff,
     isLoading,
     hydrateFromServer,
     addAppointment,
@@ -77,12 +78,17 @@ export default function AgendaPage() {
     [products]
   );
 
+  const linkedBarberId =
+    currentStaff?.role === "barber" ? currentStaff.barberId : null;
+
   const effectiveClientId = clients.some((c) => c.id === clientId)
     ? clientId
     : (clients[0]?.id ?? "");
-  const effectiveBarberId = activeBarbers.some((b) => b.id === barberId)
-    ? barberId
-    : (activeBarbers[0]?.id ?? barbers[0]?.id ?? "");
+  const effectiveBarberId = linkedBarberId
+    ? linkedBarberId
+    : activeBarbers.some((b) => b.id === barberId)
+      ? barberId
+      : (activeBarbers[0]?.id ?? barbers[0]?.id ?? "");
   const effectiveServiceId = activeServices.some((s) => s.id === serviceId)
     ? serviceId
     : (activeServices[0]?.id ?? services[0]?.id ?? "");
@@ -244,18 +250,20 @@ export default function AgendaPage() {
             />
             Actualizar
           </button>
-          <select
-            value={filterBarberId}
-            onChange={(e) => setFilterBarberId(e.target.value)}
-            className="bg-charcoal border border-espresso rounded-lg px-3 py-2 text-xs text-sand"
-          >
-            <option value="all">Todos los barberos</option>
-            {barbers.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+          {!linkedBarberId && (
+            <select
+              value={filterBarberId}
+              onChange={(e) => setFilterBarberId(e.target.value)}
+              className="bg-charcoal border border-espresso rounded-lg px-3 py-2 text-xs text-sand"
+            >
+              <option value="all">Todos los barberos</option>
+              {barbers.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
           <input
             type="date"
             value={selectedDate}
@@ -289,7 +297,8 @@ export default function AgendaPage() {
         <select
           value={effectiveBarberId}
           onChange={(e) => setBarberId(e.target.value)}
-          className="bg-obsidian border border-espresso rounded-lg px-3 py-2 text-sm text-sand"
+          disabled={Boolean(linkedBarberId)}
+          className="bg-obsidian border border-espresso rounded-lg px-3 py-2 text-sm text-sand disabled:opacity-70"
         >
           {activeBarbers.length === 0 ? (
             <option value="">Sin barberos activos</option>

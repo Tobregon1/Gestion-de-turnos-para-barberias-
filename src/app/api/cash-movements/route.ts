@@ -9,7 +9,7 @@ import { serializeCashMovement } from "@/lib/serializers";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const auth = await requireStaff();
+  const auth = await requireStaff({ adminOnly: true });
   if (!auth.ok) return auth.response;
 
   if (!isDatabaseConfigured || !db) {
@@ -47,7 +47,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireStaff();
+  const auth = await requireStaff({ adminOnly: true });
   if (!auth.ok) return auth.response;
 
   try {
