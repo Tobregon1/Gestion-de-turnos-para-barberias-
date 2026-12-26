@@ -51,9 +51,6 @@ export default function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const storageMode = useBarberStore((state) => state.storageMode);
-  const isLoading = useBarberStore((state) => state.isLoading);
-  const syncError = useBarberStore((state) => state.syncError);
   const currentStaff = useBarberStore((state) => state.currentStaff);
   const shopName = useBarberStore((state) => state.settings.shopName);
 
@@ -166,9 +163,9 @@ export default function Sidebar() {
           </div>
         </div>
 
-        <div className="p-4 border-t border-espresso text-xs text-stone-400 space-y-2.5">
-          {currentStaff && (
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-espresso/80">
+        {currentStaff && (
+          <div className="p-4 border-t border-espresso text-xs text-stone-400">
+            <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-sand truncate">
                   {currentStaff.fullName}
@@ -187,31 +184,8 @@ export default function Sidebar() {
                 <LogOut className="w-3.5 h-3.5" />
               </button>
             </div>
-          )}
-
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                syncError
-                  ? "bg-red-400"
-                  : storageMode === "postgres"
-                    ? "bg-emerald-400"
-                    : isLoading
-                      ? "bg-brass animate-pulse"
-                      : "bg-stone-500"
-              }`}
-            />
-            <span className="truncate">
-              {syncError
-                ? "Error de conexión DB"
-                : isLoading
-                  ? "Conectando..."
-                  : storageMode === "postgres"
-                    ? "Supabase (PostgreSQL)"
-                    : "Modo LocalStorage"}
-            </span>
           </div>
-        </div>
+        )}
       </aside>
     </>
   );
