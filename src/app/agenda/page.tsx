@@ -77,6 +77,18 @@ export default function AgendaPage() {
     () => products.filter((p) => p.active),
     [products]
   );
+  const clientsById = useMemo(
+    () => new Map(clients.map((c) => [c.id, c])),
+    [clients]
+  );
+  const barbersById = useMemo(
+    () => new Map(barbers.map((b) => [b.id, b])),
+    [barbers]
+  );
+  const servicesById = useMemo(
+    () => new Map(services.map((s) => [s.id, s])),
+    [services]
+  );
 
   const linkedBarberId =
     currentStaff?.role === "barber" ? currentStaff.barberId : null;
@@ -240,7 +252,7 @@ export default function AgendaPage() {
           </Link>
           <button
             type="button"
-            onClick={() => void hydrateFromServer()}
+            onClick={() => void hydrateFromServer({ force: true })}
             disabled={isLoading}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-charcoal border border-espresso hover:border-brass/50 text-xs font-medium text-stone-300 hover:text-sand transition-colors disabled:opacity-60"
             title="Actualizar turnos desde Supabase"
@@ -377,9 +389,9 @@ export default function AgendaPage() {
               </thead>
               <tbody className="divide-y divide-espresso">
                 {filtered.map((appt) => {
-                  const client = clients.find((c) => c.id === appt.clientId);
-                  const barber = barbers.find((b) => b.id === appt.barberId);
-                  const service = services.find((s) => s.id === appt.serviceId);
+                  const client = clientsById.get(appt.clientId);
+                  const barber = barbersById.get(appt.barberId);
+                  const service = servicesById.get(appt.serviceId);
                   const manageLink =
                     appt.manageToken && typeof window !== "undefined"
                       ? ` Gestioná tu turno acá: ${window.location.origin}/reservar/turno/${appt.manageToken}`

@@ -110,9 +110,10 @@ interface BarberStore {
   storageMode: "local" | "postgres";
   isLoading: boolean;
   isHydrated: boolean;
+  lastHydratedAt: number | null;
   syncError: string | null;
   setStorageMode: (mode: "local" | "postgres") => void;
-  hydrateFromServer: () => Promise<void>;
+  hydrateFromServer: (options?: { force?: boolean }) => Promise<void>;
   addBarber: (data: BarberInput) => Promise<ActionResult>;
   updateBarber: (
     id: string,
@@ -296,12 +297,23 @@ export const useBarberStore = create<BarberStore>()(
       storageMode: "local",
       isLoading: false,
       isHydrated: false,
+      lastHydratedAt: null,
       syncError: null,
 
       setStorageMode: (mode) => set({ storageMode: mode }),
 
-      hydrateFromServer: async () => {
-        if (get().isLoading) return;
+      hydrateFromServer: async (options) => {
+        const state = get();
+        if (state.isLoading) return;
+        const STALE_MS = 30_000;
+        if (
+          !options?.force &&
+          state.isHydrated &&
+          state.lastHydratedAt &&
+          Date.now() - state.lastHydratedAt < STALE_MS
+        ) {
+          return;
+        }
         set({ isLoading: true, syncError: null });
         try {
           const res = await fetch("/api/bootstrap", { cache: "no-store" });
@@ -338,6 +350,7 @@ export const useBarberStore = create<BarberStore>()(
               storageMode: "postgres",
               isLoading: false,
               isHydrated: true,
+              lastHydratedAt: Date.now(),
               syncError: null,
             });
           } else {
@@ -345,6 +358,7 @@ export const useBarberStore = create<BarberStore>()(
               storageMode: "local",
               isLoading: false,
               isHydrated: true,
+              lastHydratedAt: Date.now(),
               syncError: null,
             });
           }

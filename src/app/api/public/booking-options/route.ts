@@ -1,20 +1,34 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
-import { db, isDatabaseConfigured } from "@/db";
-import { barbers, services } from "@/db/schema";
-import { DEFAULT_SHOP_SETTINGS, getShopNow } from "@/lib/booking";
+import { isDatabaseConfigured, pool } from "@/db";
 import {
-  getLiveShopSettings,
-  getUpcomingShopFullBlocks,
-} from "@/lib/settings-server";
+  DEFAULT_SHOP_SETTINGS,
+  getShopNow,
+  type ShopScheduleSettings,
+} from "@/lib/booking";
 import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 
 export const dynamic = "force-dynamic";
 
+interface RawBookingOptions {
+  settings: ShopScheduleSettings | null;
+  blockedDates: string[];
+  services: {
+    id: string;
+    name: string;
+    priceArs: number;
+    durationMinutes: number;
+  }[];
+  barbers: {
+    id: string;
+    name: string;
+    specialty: string;
+  }[];
+}
+
 export async function GET() {
   const { dateISO: todayISO } = getShopNow();
 
-  if (!isDatabaseConfigured || !db) {
+  if (!isDatabaseConfigured || !pool) {
     return NextResponse.json({
       mode: "localstorage",
       todayISO,
@@ -27,45 +41,80 @@ export async function GET() {
   }
 
   try {
-    const [settings, blockedDates, activeServices, activeBarbers] =
-      await Promise.all([
-        getLiveShopSettings(),
-        getUpcomingShopFullBlocks(todayISO),
-        db
-          .select({
-            id: services.id,
-            name: services.name,
-            priceArs: services.priceArs,
-            durationMinutes: services.durationMinutes,
-          })
-          .from(services)
-          .where(eq(services.active, true))
-          .orderBy(asc(services.createdAt)),
-        db
-          .select({
-            id: barbers.id,
-            name: barbers.name,
-            specialty: barbers.specialty,
-          })
-          .from(barbers)
-          .where(eq(barbers.active, true))
-          .orderBy(asc(barbers.createdAt)),
-      ]);
+    const { rows } = await pool.query<{ payload: RawBookingOptions }>(
+      `
+      SELECT json_build_object(
+        'settings', (
+          SELECT json_build_object(
+            'shopName', ss.shop_name,
+            'shopPhone', ss.shop_phone,
+            'shopAddress', ss.shop_address,
+            'slotIntervalMinutes', ss.slot_interval_minutes,
+            'minLeadMinutesToday', ss.min_lead_minutes_today,
+            'maxAdvanceDays', ss.max_advance_days,
+            'cancellationHoursBefore', ss.cancellation_hours_before,
+            'depositEnabled', ss.deposit_enabled,
+            'depositType', ss.deposit_type,
+            'depositValue', ss.deposit_value::double precision,
+            'weeklySchedule', ss.weekly_schedule
+          )
+          FROM public.shop_settings ss
+          WHERE ss.id = 'default'
+          LIMIT 1
+        ),
+        'blockedDates', COALESCE((
+          SELECT json_agg(DISTINCT bb.block_date)
+          FROM public.barber_blocks bb
+          WHERE bb.block_date >= $1
+            AND bb.barber_id IS NULL
+            AND bb.start_time IS NULL
+        ), '[]'::json),
+        'services', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', s.id,
+              'name', s.name,
+              'priceArs', s.price_ars::double precision,
+              'durationMinutes', s.duration_minutes
+            ) ORDER BY s.created_at ASC
+          )
+          FROM public.services s
+          WHERE s.active = true
+        ), '[]'::json),
+        'barbers', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', b.id,
+              'name', b.name,
+              'specialty', b.specialty
+            ) ORDER BY b.created_at ASC
+          )
+          FROM public.barbers b
+          WHERE b.active = true
+        ), '[]'::json)
+      ) AS payload
+      `,
+      [todayISO]
+    );
 
-    return NextResponse.json({
-      mode: "postgres",
-      todayISO,
-      settings,
-      mercadoPagoReady: isMercadoPagoConfigured(),
-      blockedDates,
-      services: activeServices.map((s) => ({
-        id: s.id,
-        name: s.name,
-        priceArs: Number(s.priceArs),
-        durationMinutes: s.durationMinutes,
-      })),
-      barbers: activeBarbers,
-    });
+    const payload = rows[0]?.payload;
+
+    return NextResponse.json(
+      {
+        mode: "postgres",
+        todayISO,
+        settings: payload?.settings ?? DEFAULT_SHOP_SETTINGS,
+        mercadoPagoReady: isMercadoPagoConfigured(),
+        blockedDates: payload?.blockedDates ?? [],
+        services: payload?.services ?? [],
+        barbers: payload?.barbers ?? [],
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=15, stale-while-revalidate=60",
+        },
+      }
+    );
   } catch (error) {
     console.error("GET /api/public/booking-options error:", error);
     return NextResponse.json(

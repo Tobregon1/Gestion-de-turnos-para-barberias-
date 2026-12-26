@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -170,6 +170,9 @@ export default function BookingWizard() {
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [dateClosed, setDateClosed] = useState(false);
+  const availabilityCacheRef = useRef<
+    Map<string, { closed: boolean; slots: TimeSlot[]; at: number }>
+  >(new Map());
 
   const [clientName, setClientName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
@@ -311,8 +314,18 @@ export default function BookingWizard() {
   );
 
   const fetchAvailability = useCallback(
-    async (date: string, svcId: string, barbId: string) => {
+    async (date: string, svcId: string, barbId: string, force = false) => {
       if (!svcId || !date) return;
+
+      const cacheKey = `${date}|${svcId}|${barbId}`;
+      const cached = availabilityCacheRef.current.get(cacheKey);
+      if (!force && cached && Date.now() - cached.at < 30_000) {
+        setDateClosed(cached.closed);
+        setSlots(cached.slots);
+        setLoadingSlots(false);
+        return;
+      }
+
       setLoadingSlots(true);
       setDateClosed(
         blockedDates.includes(date) ||
@@ -369,8 +382,15 @@ export default function BookingWizard() {
           throw new Error("No se pudo consultar la disponibilidad");
         }
         const json = await res.json();
-        setDateClosed(Boolean(json.closed));
-        setSlots(json.slots ?? []);
+        const nextClosed = Boolean(json.closed);
+        const nextSlots: TimeSlot[] = json.slots ?? [];
+        availabilityCacheRef.current.set(cacheKey, {
+          closed: nextClosed,
+          slots: nextSlots,
+          at: Date.now(),
+        });
+        setDateClosed(nextClosed);
+        setSlots(nextSlots);
       } catch {
         toast.error("No pudimos actualizar los horarios disponibles");
         setSlots([]);
@@ -538,7 +558,7 @@ export default function BookingWizard() {
         );
         setSelectedTime("");
         setStep(3);
-        void fetchAvailability(selectedDate, serviceId, barberId);
+        void fetchAvailability(selectedDate, serviceId, barberId, true);
         return;
       }
 

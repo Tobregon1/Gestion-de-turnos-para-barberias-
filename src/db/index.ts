@@ -13,21 +13,23 @@ const globalForDb = globalThis as unknown as {
 
 const isLocalhost =
   Boolean(connectionString) &&
-  (connectionString!.includes("localhost") ||
-    connectionString!.includes("127.0.0.1"));
+  (connectionString.includes("localhost") ||
+    connectionString.includes("127.0.0.1"));
 
 export const pool = connectionString
   ? (globalForDb.pool ??
       new Pool({
         connectionString,
-        max: process.env.NODE_ENV === "production" ? 5 : 10,
-        idleTimeoutMillis: 20_000,
+        max: process.env.NODE_ENV === "production" ? 3 : 5,
+        idleTimeoutMillis: 30_000,
         connectionTimeoutMillis: 10_000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
         ssl: isLocalhost ? false : { rejectUnauthorized: false },
       }))
   : null;
 
-if (process.env.NODE_ENV !== "production" && pool) {
+if (pool) {
   globalForDb.pool = pool;
 }
 

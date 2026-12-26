@@ -20,7 +20,9 @@ export type AuthCheckResult =
   | { ok: true; staff: StaffSession | null }
   | { ok: false; response: NextResponse };
 
-export async function getAuthenticatedStaff(): Promise<{
+export async function getAuthenticatedStaff(options?: {
+  checkInitialSetup?: boolean;
+}): Promise<{
   authEnabled: boolean;
   authenticated: boolean;
   staff: StaffSession | null;
@@ -42,17 +44,20 @@ export async function getAuthenticatedStaff(): Promise<{
     };
   }
 
-  const [{ count }] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(staffProfiles);
-
-  const needsInitialSetup = count === 0;
-
+  // Verificar cookie HMAC primero (0 consultas a DB si no hay sesión válida)
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const payload = await verifySessionToken(token);
 
   if (!payload) {
+    let needsInitialSetup = false;
+    if (options?.checkInitialSetup) {
+      const [row] = await db
+        .select({ hasAny: sql<boolean>`EXISTS (SELECT 1 FROM public.staff_profiles)` })
+        .from(sql`(SELECT 1) AS _one`);
+      needsInitialSetup = !row?.hasAny;
+    }
+
     return {
       authEnabled: true,
       authenticated: false,
@@ -68,6 +73,14 @@ export async function getAuthenticatedStaff(): Promise<{
     .limit(1);
 
   if (!row || !row.active) {
+    let needsInitialSetup = false;
+    if (options?.checkInitialSetup) {
+      const [existsRow] = await db
+        .select({ hasAny: sql<boolean>`EXISTS (SELECT 1 FROM public.staff_profiles)` })
+        .from(sql`(SELECT 1) AS _one`);
+      needsInitialSetup = !existsRow?.hasAny;
+    }
+
     return {
       authEnabled: true,
       authenticated: false,
@@ -91,7 +104,7 @@ export async function requireStaff(options?: {
     return { ok: true, staff: null };
   }
 
-  const ctx = await getAuthenticatedStaff();
+  const ctx = await getAuthenticatedStaff({ checkInitialSetup: false });
 
   if (!ctx.authenticated || !ctx.staff) {
     return {

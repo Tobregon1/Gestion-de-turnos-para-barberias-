@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const ctx = await getAuthenticatedStaff();
+    const ctx = await getAuthenticatedStaff({ checkInitialSetup: true });
 
     return NextResponse.json({
       authEnabled: ctx.authEnabled,

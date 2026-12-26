@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
-import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
-import { db, isDatabaseConfigured } from "@/db";
-import { appointments, barbers, services } from "@/db/schema";
+import { isDatabaseConfigured, pool } from "@/db";
 import {
   BookedInterval,
   computeAvailabilitySlots,
+  DEFAULT_SHOP_SETTINGS,
   getShopNow,
   isClosedDate,
+  type BarberBlockEntry,
+  type ShopScheduleSettings,
   timeToMinutes,
 } from "@/lib/booking";
-import { getBlocksForDate, getLiveShopSettings } from "@/lib/settings-server";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +20,19 @@ const querySchema = z.object({
   barberId: z.union([z.literal("any"), z.string().uuid("Barbero inválido")]),
   excludeAppointmentId: z.string().uuid().optional(),
 });
+
+interface RawAvailabilityPayload {
+  settings: ShopScheduleSettings | null;
+  dayBlocks: BarberBlockEntry[];
+  service: { id: string; durationMinutes: number } | null;
+  activeBarberIds: string[];
+  dayAppointments: {
+    id: string;
+    barberId: string | null;
+    startTime: string;
+    durationMinutes: number | null;
+  }[];
+}
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -39,7 +52,7 @@ export async function GET(req: Request) {
 
   const { date, serviceId, barberId, excludeAppointmentId } = parsed.data;
 
-  if (!isDatabaseConfigured || !db) {
+  if (!isDatabaseConfigured || !pool) {
     return NextResponse.json({
       mode: "localstorage",
       date,
@@ -49,49 +62,86 @@ export async function GET(req: Request) {
   }
 
   try {
-    const [settings, dayBlocks, serviceRows, activeBarberRows, dayAppointments] =
-      await Promise.all([
-        getLiveShopSettings(),
-        getBlocksForDate(date),
-        db
-          .select({
-            id: services.id,
-            durationMinutes: services.durationMinutes,
-          })
-          .from(services)
-          .where(and(eq(services.id, serviceId), eq(services.active, true)))
-          .limit(1),
-        db
-          .select({ id: barbers.id })
-          .from(barbers)
-          .where(eq(barbers.active, true)),
-        db
-          .select({
-            id: appointments.id,
-            barberId: appointments.barberId,
-            startTime: appointments.startTime,
-            durationMinutes: services.durationMinutes,
-          })
-          .from(appointments)
-          .leftJoin(services, eq(appointments.serviceId, services.id))
-          .where(
-            and(
-              eq(appointments.appointmentDate, date),
-              ne(appointments.status, "cancelado")
+    // Una sola consulta SQL sobre 1 sola conexión para calcular disponibilidad
+    const { rows } = await pool.query<{ payload: RawAvailabilityPayload }>(
+      `
+      SELECT json_build_object(
+        'settings', (
+          SELECT json_build_object(
+            'shopName', ss.shop_name,
+            'shopPhone', ss.shop_phone,
+            'shopAddress', ss.shop_address,
+            'slotIntervalMinutes', ss.slot_interval_minutes,
+            'minLeadMinutesToday', ss.min_lead_minutes_today,
+            'maxAdvanceDays', ss.max_advance_days,
+            'cancellationHoursBefore', ss.cancellation_hours_before,
+            'depositEnabled', ss.deposit_enabled,
+            'depositType', ss.deposit_type,
+            'depositValue', ss.deposit_value::double precision,
+            'weeklySchedule', ss.weekly_schedule
+          )
+          FROM public.shop_settings ss
+          WHERE ss.id = 'default'
+          LIMIT 1
+        ),
+        'dayBlocks', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', bb.id,
+              'barberId', bb.barber_id,
+              'blockDate', bb.block_date,
+              'startTime', bb.start_time,
+              'endTime', bb.end_time,
+              'reason', bb.reason
             )
-          ),
-      ]);
+          )
+          FROM public.barber_blocks bb
+          WHERE bb.block_date = $1
+        ), '[]'::json),
+        'service', (
+          SELECT json_build_object(
+            'id', s.id,
+            'durationMinutes', s.duration_minutes
+          )
+          FROM public.services s
+          WHERE s.id = $2::uuid AND s.active = true
+          LIMIT 1
+        ),
+        'activeBarberIds', COALESCE((
+          SELECT json_agg(b.id)
+          FROM public.barbers b
+          WHERE b.active = true
+        ), '[]'::json),
+        'dayAppointments', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', a.id,
+              'barberId', a.barber_id,
+              'startTime', a.start_time,
+              'durationMinutes', s.duration_minutes
+            )
+          )
+          FROM public.appointments a
+          LEFT JOIN public.services s ON a.service_id = s.id
+          WHERE a.appointment_date = $1
+            AND a.status <> 'cancelado'
+        ), '[]'::json)
+      ) AS payload
+      `,
+      [date, serviceId]
+    );
 
-    const service = serviceRows[0];
-    if (!service) {
+    const payload = rows[0]?.payload;
+    if (!payload?.service) {
       return NextResponse.json(
         { error: "Servicio no encontrado o inactivo" },
         { status: 404 }
       );
     }
 
-    const activeBarberIds = activeBarberRows.map((b) => b.id);
-    const bookedIntervals: BookedInterval[] = dayAppointments
+    const settings = payload.settings ?? DEFAULT_SHOP_SETTINGS;
+    const dayBlocks = payload.dayBlocks ?? [];
+    const bookedIntervals: BookedInterval[] = (payload.dayAppointments ?? [])
       .filter((row) => !excludeAppointmentId || row.id !== excludeAppointmentId)
       .map((row) => {
         const startMinutes = timeToMinutes(row.startTime);
@@ -106,8 +156,8 @@ export async function GET(req: Request) {
     const closed = isClosedDate(date, settings.weeklySchedule, dayBlocks);
     const slots = computeAvailabilitySlots({
       dateISO: date,
-      serviceDurationMinutes: service.durationMinutes,
-      activeBarberIds,
+      serviceDurationMinutes: payload.service.durationMinutes,
+      activeBarberIds: payload.activeBarberIds ?? [],
       selectedBarberId: barberId,
       bookedIntervals,
       blocks: dayBlocks,

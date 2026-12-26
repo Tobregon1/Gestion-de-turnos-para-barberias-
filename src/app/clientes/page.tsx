@@ -40,6 +40,16 @@ export default function ClientesPage() {
   const [editPhone, setEditPhone] = useState("");
   const [editNotes, setEditNotes] = useState("");
 
+  const visitsByClient = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const a of appointments) {
+      if (a.clientId && a.status !== "cancelado") {
+        counts.set(a.clientId, (counts.get(a.clientId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [appointments]);
+
   const filteredClients = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return clients;
@@ -190,9 +200,7 @@ export default function ClientesPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredClients.map((c) => {
-          const visitsCount = appointments.filter(
-            (a) => a.clientId === c.id && a.status !== "cancelado"
-          ).length;
+          const visitsCount = visitsByClient.get(c.id) ?? 0;
 
           return (
             <div

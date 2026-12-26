@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -13,7 +14,19 @@ import {
 } from "lucide-react";
 import { useBarberStore } from "@/store/useBarberStore";
 import { buildWhatsAppLink, formatARS, getTodayISO } from "@/lib/utils";
-import RevenueChart from "@/components/RevenueChart";
+
+const RevenueChart = dynamic(() => import("@/components/RevenueChart"), {
+  ssr: false,
+  loading: () => (
+    <div className="bg-charcoal border border-espresso rounded-xl p-5">
+      <div className="mb-4 space-y-1.5">
+        <div className="h-5 w-48 rounded bg-espresso animate-pulse" />
+        <div className="h-3 w-56 rounded bg-espresso/70 animate-pulse" />
+      </div>
+      <div className="h-60 w-full rounded-lg bg-obsidian/60 animate-pulse" />
+    </div>
+  ),
+});
 
 function daysBetweenISO(olderISO: string, newerISO: string): number {
   const [y1, m1, d1] = olderISO.split("-").map(Number);
@@ -24,9 +37,26 @@ function daysBetweenISO(olderISO: string, newerISO: string): number {
 }
 
 export default function DashboardPage() {
-  const { appointments, clients, barbers, services, cashMovements, settings } =
-    useBarberStore();
+  const appointments = useBarberStore((s) => s.appointments);
+  const clients = useBarberStore((s) => s.clients);
+  const barbers = useBarberStore((s) => s.barbers);
+  const services = useBarberStore((s) => s.services);
+  const cashMovements = useBarberStore((s) => s.cashMovements);
+  const shopName = useBarberStore((s) => s.settings.shopName);
   const today = getTodayISO();
+
+  const clientsById = useMemo(
+    () => new Map(clients.map((c) => [c.id, c])),
+    [clients]
+  );
+  const barbersById = useMemo(
+    () => new Map(barbers.map((b) => [b.id, b])),
+    [barbers]
+  );
+  const servicesById = useMemo(
+    () => new Map(services.map((s) => [s.id, s])),
+    [services]
+  );
 
   const todayAppts = useMemo(
     () =>
@@ -49,8 +79,31 @@ export default function DashboardPage() {
     [barbers]
   );
 
-  // Clientes que hace >= 25 días no vienen (y no tienen turno futuro agendado)
+  // Agrupación en 1 pasada O(A + C) para detectar clientes con +25 días sin volver
   const overdueClients = useMemo(() => {
+    const hasUpcomingByClient = new Set<string>();
+    const latestPastByClient = new Map<
+      string,
+      { appointmentDate: string; barberId: string }
+    >();
+
+    for (const appt of appointments) {
+      if (!appt.clientId || appt.status === "cancelado") continue;
+      if (appt.appointmentDate >= today && appt.status !== "completado") {
+        hasUpcomingByClient.add(appt.clientId);
+        continue;
+      }
+      if (appt.appointmentDate <= today) {
+        const prev = latestPastByClient.get(appt.clientId);
+        if (!prev || appt.appointmentDate > prev.appointmentDate) {
+          latestPastByClient.set(appt.clientId, {
+            appointmentDate: appt.appointmentDate,
+            barberId: appt.barberId,
+          });
+        }
+      }
+    }
+
     const result: {
       client: (typeof clients)[number];
       lastDate: string;
@@ -59,37 +112,22 @@ export default function DashboardPage() {
     }[] = [];
 
     for (const client of clients) {
-      const clientAppts = appointments.filter(
-        (a) => a.clientId === client.id && a.status !== "cancelado"
-      );
-      if (clientAppts.length === 0) continue;
-
-      const hasUpcoming = clientAppts.some(
-        (a) => a.appointmentDate >= today && a.status !== "completado"
-      );
-      if (hasUpcoming) continue;
-
-      const pastAppts = clientAppts
-        .filter((a) => a.appointmentDate <= today)
-        .sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
-
-      if (pastAppts.length === 0) continue;
-      const latest = pastAppts[0];
+      if (hasUpcomingByClient.has(client.id)) continue;
+      const latest = latestPastByClient.get(client.id);
+      if (!latest) continue;
       const daysAgo = daysBetweenISO(latest.appointmentDate, today);
-
       if (daysAgo >= 25) {
-        const barber = barbers.find((b) => b.id === latest.barberId);
         result.push({
           client,
           lastDate: latest.appointmentDate,
           daysAgo,
-          barberName: barber?.name ?? "tu barbero",
+          barberName: barbersById.get(latest.barberId)?.name ?? "tu barbero",
         });
       }
     }
 
     return result.sort((a, b) => b.daysAgo - a.daysAgo).slice(0, 6);
-  }, [clients, appointments, barbers, today]);
+  }, [clients, appointments, barbersById, today]);
 
   return (
     <div className="space-y-6">
@@ -168,9 +206,9 @@ export default function DashboardPage() {
           ) : (
             <div className="divide-y divide-espresso">
               {todayAppts.map((appt) => {
-                const client = clients.find((c) => c.id === appt.clientId);
-                const barber = barbers.find((b) => b.id === appt.barberId);
-                const service = services.find((s) => s.id === appt.serviceId);
+                const client = clientsById.get(appt.clientId);
+                const barber = barbersById.get(appt.barberId);
+                const service = servicesById.get(appt.serviceId);
                 return (
                   <div
                     key={appt.id}
@@ -204,7 +242,6 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Alertas de retorno de clientes */}
       <div className="bg-charcoal border border-espresso rounded-xl p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -239,7 +276,7 @@ export default function DashboardPage() {
             {overdueClients.map(({ client, lastDate, daysAgo, barberName }) => {
               const waUrl = buildWhatsAppLink(
                 client.phone,
-                `Hola ${client.fullName.split(" ")[0]}! Hace ${daysAgo} días que no pasás por ${settings.shopName}. ¿Querés que te guardemos un lugar esta semana con ${barberName}?`
+                `Hola ${client.fullName.split(" ")[0]}! Hace ${daysAgo} días que no pasás por ${shopName}. ¿Querés que te guardemos un lugar esta semana con ${barberName}?`
               );
               return (
                 <div
