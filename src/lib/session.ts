@@ -1,4 +1,5 @@
 import type { StaffRole } from "@/lib/validations";
+import { getAuthSessionSecret } from "@/lib/env";
 
 export const SESSION_COOKIE_NAME = "barber_club_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 días
@@ -13,10 +14,7 @@ export interface SessionPayload {
 const encoder = new TextEncoder();
 
 function getSigningSecret(): string {
-  const secret =
-    process.env.AUTH_SESSION_SECRET?.trim() ||
-    process.env.DATABASE_URL?.trim() ||
-    "";
+  const secret = getAuthSessionSecret();
   if (!secret) {
     throw new Error("AUTH_SESSION_SECRET o DATABASE_URL es obligatorio");
   }
@@ -84,9 +82,7 @@ export async function verifySessionToken(
   const [payloadB64, sigB64] = parts;
 
   try {
-    const secret =
-      process.env.AUTH_SESSION_SECRET?.trim() ||
-      process.env.DATABASE_URL?.trim();
+    const secret = getAuthSessionSecret();
     if (!secret) return null;
 
     const key = await importHmacKey(secret);

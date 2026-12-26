@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session";
+import { getDatabaseUrl } from "@/lib/env";
 
 const PUBLIC_PAGE_PREFIXES = ["/reservar", "/login"];
 const PUBLIC_API_PREFIXES = [
@@ -35,7 +36,7 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export async function middleware(request: NextRequest) {
-  const hasDatabase = Boolean(process.env.DATABASE_URL?.trim());
+  const hasDatabase = Boolean(getDatabaseUrl());
   if (!hasDatabase) {
     return NextResponse.next();
   }

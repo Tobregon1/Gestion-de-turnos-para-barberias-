@@ -1,8 +1,9 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
+import { getDatabaseUrl } from "@/lib/env";
 
-const connectionString = process.env.DATABASE_URL?.trim();
+const connectionString = getDatabaseUrl();
 
 export const isDatabaseConfigured = Boolean(connectionString);
 
